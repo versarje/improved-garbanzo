@@ -1,9 +1,14 @@
 import { COMMUNITIES } from "../data/communities";
+import { fetchFirebaseCommunities } from "../lib/firebase";
 
-export default function sitemap() {
+export const dynamic = "force-dynamic";
+
+export default async function sitemap() {
   const baseUrl = "https://yesilvadi.vercel.app/";
+  const fbItems = await fetchFirebaseCommunities();
+  const all = [...fbItems, ...COMMUNITIES];
 
-  const communityUrls = COMMUNITIES.map((item) => ({
+  const communityUrls = all.map((item) => ({
     url: `${baseUrl}/topluluk/${item.platform.toLowerCase()}/${item.slug}`,
     lastModified: new Date(),
     changeFrequency: "weekly",
