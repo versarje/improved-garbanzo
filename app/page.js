@@ -171,63 +171,66 @@ export default function HomePage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {filtered.map((item) => (
-              <article
-                key={item.id}
-                className="glass-card rounded-2xl p-5 flex flex-col justify-between gap-4"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <span
-                      className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${item.color}`}
-                    >
-                      {item.platform}
-                    </span>
-                    {item.verified && (
-                      <span className="text-[11px] text-emerald-400 font-medium">
-                        ✓ Doğrulanmış
-                      </span>
-                    )}
-                  </div>
-
-                  <Link href={`/topluluk/${item.slug}`}>
-                    <h3 className="font-bold text-white text-base leading-snug hover:text-amber-300 transition">
-                      {item.name}
-                    </h3>
-                  </Link>
-                  <div className="text-xs text-slate-400 mt-1">
-                    ⭐ {item.rating} ({item.reviews}) • {item.members}
-                  </div>
-
-                  <div className="flex flex-wrap gap-1.5 mt-3">
-                    {item.tags.map((tag) => (
+            {filtered.map((item) => {
+              const detailUrl = `/topluluk/${item.platform.toLowerCase()}/${item.slug}`;
+              return (
+                <article
+                  key={item.id}
+                  className="glass-card rounded-2xl p-5 flex flex-col justify-between gap-4"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-3">
                       <span
-                        key={tag}
-                        className="text-[10px] px-2 py-0.5 rounded bg-white/5 text-slate-300"
+                        className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${item.color}`}
                       >
-                        {tag}
+                        {item.platform}
                       </span>
-                    ))}
+                      {item.verified && (
+                        <span className="text-[11px] text-emerald-400 font-medium">
+                          ✓ Doğrulanmış
+                        </span>
+                      )}
+                    </div>
+
+                    <Link href={detailUrl}>
+                      <h3 className="font-bold text-white text-base leading-snug hover:text-amber-300 transition">
+                        {item.name}
+                      </h3>
+                    </Link>
+                    <div className="text-xs text-slate-400 mt-1">
+                      ⭐ {item.rating} ({item.reviews}) • {item.members}
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5 mt-3">
+                      {item.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="text-[10px] px-2 py-0.5 rounded bg-white/5 text-slate-300"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+
+                    <p className="text-xs text-slate-400 mt-3 line-clamp-2 leading-relaxed">
+                      {item.desc}
+                    </p>
                   </div>
 
-                  <p className="text-xs text-slate-400 mt-3 line-clamp-2 leading-relaxed">
-                    {item.desc}
-                  </p>
-                </div>
-
-                <div className="pt-3 border-t border-white/10 flex items-center justify-between">
-                  <Link
-                    href={`/topluluk/${item.slug}`}
-                    className="text-xs font-semibold text-amber-300 hover:text-amber-200 transition"
-                  >
-                    İncele &amp; Katıl →
-                  </Link>
-                  <span className="text-[10px] text-emerald-400/90 bg-emerald-500/10 px-2 py-0.5 rounded">
-                    SEO: {item.seoScore}/100
-                  </span>
-                </div>
-              </article>
-            ))}
+                  <div className="pt-3 border-t border-white/10 flex items-center justify-between">
+                    <Link
+                      href={detailUrl}
+                      className="text-xs font-semibold text-amber-300 hover:text-amber-200 transition"
+                    >
+                      İncele &amp; Katıl →
+                    </Link>
+                    <span className="text-[10px] text-emerald-400/90 bg-emerald-500/10 px-2 py-0.5 rounded">
+                      SEO: {item.seoScore}/100
+                    </span>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </main>
