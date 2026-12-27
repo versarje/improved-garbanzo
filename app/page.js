@@ -312,6 +312,14 @@ export default function HomePage() {
             })}
           </div>
         )}
+        <AdBanner
+          slot="Alt Banner"
+          active={settings.adBottomActive}
+          imageUrl={settings.adBottomImage}
+          linkUrl={settings.adBottomLink}
+          alt="COMMUNIFY Alt Reklam Banner"
+        />
+
         {/* Grubunu Vitrine Taşı / Sponsorluk Bölümü */}
         <section className="mt-14 glass-card rounded-3xl p-6 sm:p-10 border-amber-400/40 bg-gradient-to-br from-amber-500/10 via-[#0B0F1A] to-emerald-500/10 relative overflow-hidden">
           <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
