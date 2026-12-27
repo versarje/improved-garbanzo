@@ -11,6 +11,8 @@ import {
   deleteFirebaseCommunity,
   fetchSiteSettings,
   saveSiteSettings,
+  fetchBrokenLinkReports,
+  deleteBrokenLinkReport,
 } from "../../lib/firebase";
 
 const ADMIN_PIN = "1234"; // Kendine göre değiştir
@@ -46,6 +48,7 @@ export default function AdminPage() {
   const [authorized, setAuthorized] = useState(false);
   const [activeTab, setActiveTab] = useState("communities");
   const [items, setItems] = useState([]);
+  const [reports, setReports] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SITE_SETTINGS);
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
@@ -72,12 +75,14 @@ export default function AdminPage() {
 
   const loadAll = async () => {
     setLoading(true);
-    const [fbItems, siteData] = await Promise.all([
+    const [fbItems, siteData, reportData] = await Promise.all([
       fetchFirebaseCommunities(),
       fetchSiteSettings(),
+      fetchBrokenLinkReports(),
     ]);
     setItems(fbItems);
     setSettings(siteData);
+    setReports(reportData);
     setLoading(false);
   };
 
@@ -195,6 +200,13 @@ export default function AdminPage() {
     showToast("Durum güncellendi.");
   };
 
+  const handleDeleteReport = async (id) => {
+    if (!confirm("Bu bildirimi çözüldü olarak işaretleyip silmek istiyor musun?")) return;
+    await deleteBrokenLinkReport(id);
+    setReports((prev) => prev.filter((r) => r.id !== id));
+    showToast("Bildirim silindi.");
+  };
+
   const filteredItems = items.filter((item) => {
     const q = search.toLowerCase();
     return (
@@ -246,7 +258,7 @@ export default function AdminPage() {
               COMMUNIFY Yönetim Paneli
             </h1>
             <p className="text-xs text-slate-400">
-              {items.length} topluluk • Tüm site ayarları canlı kontrol
+              {items.length} topluluk • {reports.length} kırık link bildirimi
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -274,6 +286,10 @@ export default function AdminPage() {
         <div className="flex flex-wrap gap-2 mb-6 border-b border-white/10 pb-3">
           {[
             { id: "communities", label: "Topluluklar" },
+            {
+              id: "reports",
+              label: `Raporlar${reports.length > 0 ? ` (${reports.length})` : ""}`,
+            },
             { id: "general", label: "Site Metinleri & Marka" },
             { id: "announcement", label: "Duyuru Bandı" },
             { id: "seo", label: "SEO & İstatistikler" },
@@ -284,6 +300,8 @@ export default function AdminPage() {
               className={`px-4 py-2 rounded-xl text-xs font-medium border transition ${
                 activeTab === tab.id
                   ? "bg-amber-400 text-slate-950 border-amber-300"
+                  : tab.id === "reports" && reports.length > 0
+                  ? "bg-rose-500/15 text-rose-300 border-rose-500/40 hover:border-rose-400"
                   : "bg-white/5 text-slate-300 border-white/10 hover:border-white/30"
               }`}
             >
@@ -292,6 +310,7 @@ export default function AdminPage() {
           ))}
         </div>
 
+        {/* TOPLULUKLAR SEKMESİ */}
         {activeTab === "communities" && (
           <div className="space-y-4">
             <input
@@ -408,6 +427,78 @@ export default function AdminPage() {
           </div>
         )}
 
+        {/* KIRIK LİNK RAPORLARI SEKMESİ */}
+        {activeTab === "reports" && (
+          <div className="space-y-3">
+            {loading ? (
+              <div className="glass-card rounded-2xl p-8 text-center text-slate-400 text-sm">
+                Yükleniyor...
+              </div>
+            ) : reports.length === 0 ? (
+              <div className="glass-card rounded-2xl p-8 text-center text-slate-400 text-sm">
+                Harika! Bekleyen kırık link bildirimi yok.
+              </div>
+            ) : (
+              reports.map((report) => (
+                <div
+                  key={report.id}
+                  className="glass-card rounded-2xl p-4 border-rose-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[10px] font-bold text-rose-300 bg-rose-500/15 px-2 py-0.5 rounded-full">
+                        ⚠ KIRIK LİNK
+                      </span>
+                      <span className="text-xs font-semibold text-amber-300">
+                        {report.platform}
+                      </span>
+                      {report.createdAt && (
+                        <span className="text-[11px] text-slate-400">
+                          • {new Date(report.createdAt).toLocaleString("tr-TR")}
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="font-bold text-base text-white">
+                      {report.name}
+                    </h2>
+                    <div className="text-xs text-slate-400 break-all">
+                      Davet Linki:{" "}
+                      <a
+                        href={report.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sky-400 hover:underline"
+                      >
+                        {report.link}
+                      </a>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {report.pageUrl && (
+                      <a
+                        href={report.pageUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 rounded-lg text-xs bg-white/5 text-slate-200 border border-white/10 hover:bg-white/10"
+                      >
+                        Sayfayı Aç
+                      </a>
+                    )}
+                    <button
+                      onClick={() => handleDeleteReport(report.id)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25"
+                    >
+                      ✓ Çözüldü / Sil
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* EKLE / DÜZENLE FORMU */}
         {activeTab === "form" && (
           <form
             onSubmit={handleSaveCommunity}
@@ -535,6 +626,7 @@ export default function AdminPage() {
           </form>
         )}
 
+        {/* GENEL METİNLER */}
         {activeTab === "general" && (
           <form
             onSubmit={handleSaveSettings}
@@ -625,6 +717,7 @@ export default function AdminPage() {
           </form>
         )}
 
+        {/* DUYURU BANDI */}
         {activeTab === "announcement" && (
           <form
             onSubmit={handleSaveSettings}
@@ -675,6 +768,7 @@ export default function AdminPage() {
           </form>
         )}
 
+        {/* SEO & İSTATİSTİKLER */}
         {activeTab === "seo" && (
           <form
             onSubmit={handleSaveSettings}
