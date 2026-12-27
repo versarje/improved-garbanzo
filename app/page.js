@@ -1,18 +1,42 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { COMMUNITIES, PLATFORMS } from "../data/communities";
+import AddCommunityModal from "./components/AddCommunityModal";
 
 export default function HomePage() {
   const [selectedPlatform, setSelectedPlatform] = useState("Hepsi");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Tümü");
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [customItems, setCustomItems] = useState([]);
 
-  const categories = ["Tümü", ...new Set(COMMUNITIES.map((c) => c.category))];
+  useEffect(() => {
+    const saved = localStorage.getItem("communify_custom_items");
+    if (saved) {
+      setCustomItems(JSON.parse(saved));
+    }
+  }, []);
+
+  const allCommunities = useMemo(
+    () => [...customItems, ...COMMUNITIES],
+    [customItems]
+  );
+
+  const handleAddCommunity = (newItem) => {
+    const updated = [newItem, ...customItems];
+    setCustomItems(updated);
+    localStorage.setItem("communify_custom_items", JSON.stringify(updated));
+  };
+
+  const categories = [
+    "Tümü",
+    ...new Set(allCommunities.map((c) => c.category)),
+  ];
 
   const filtered = useMemo(() => {
-    return COMMUNITIES.filter((item) => {
+    return allCommunities.filter((item) => {
       const matchPlatform =
         selectedPlatform === "Hepsi" || item.platform === selectedPlatform;
       const matchCategory =
@@ -25,7 +49,7 @@ export default function HomePage() {
         item.tags.some((t) => t.toLowerCase().includes(q));
       return matchPlatform && matchCategory && matchSearch;
     });
-  }, [selectedPlatform, selectedCategory, searchQuery]);
+  }, [allCommunities, selectedPlatform, selectedCategory, searchQuery]);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -58,7 +82,10 @@ export default function HomePage() {
             </a>
           </nav>
 
-          <button className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-semibold text-xs sm:text-sm hover:opacity-90 transition shadow-lg shadow-amber-500/20">
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-semibold text-xs sm:text-sm hover:opacity-90 transition shadow-lg shadow-amber-500/20"
+          >
             + Topluluk Ekle
           </button>
         </div>
@@ -132,10 +159,10 @@ export default function HomePage() {
         {/* İstatistikler */}
         <div className="mt-8 grid grid-cols-2 md:grid-cols-4 gap-3 max-w-4xl mx-auto">
           {[
-            { label: "Topluluk", value: "48,200+" },
-            { label: "Aktif Üye", value: "3.2M+" },
-            { label: "Kategori", value: "240+" },
-            { label: "Platform", value: "12+" },
+            { label: "Topluluk", value: `${allCommunities.length}` },
+            { label: "Platform", value: "10+" },
+            { label: "Kategori", value: `${categories.length - 1}` },
+            { label: "SEO Yapısı", value: "%100" },
           ].map((stat) => (
             <div
               key={stat.label}
@@ -154,7 +181,7 @@ export default function HomePage() {
       <main id="kesfet" className="max-w-7xl mx-auto px-4 py-10 w-full flex-1">
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-lg sm:text-xl font-bold text-white">
-            Öne Çıkan &amp; Sponsorlu Topluluklar{" "}
+            Öne Çıkan Topluluklar{" "}
             <span className="text-amber-400 text-sm font-normal">
               ({filtered.length})
             </span>
@@ -185,9 +212,13 @@ export default function HomePage() {
                       >
                         {item.platform}
                       </span>
-                      {item.verified && (
+                      {item.verified ? (
                         <span className="text-[11px] text-emerald-400 font-medium">
                           ✓ Doğrulanmış
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-amber-300 font-medium">
+                          • Yeni
                         </span>
                       )}
                     </div>
@@ -197,10 +228,9 @@ export default function HomePage() {
                         {item.name}
                       </h3>
                     </Link>
-                    <<div className="text-xs text-slate-400 mt-1">
-  👥 {item.members} • {item.category}
-</div>
-
+                    <div className="text-xs text-slate-400 mt-1">
+                      👥 {item.members} • {item.category}
+                    </div>
 
                     <div className="flex flex-wrap gap-1.5 mt-3">
                       {item.tags.map((tag) => (
@@ -236,7 +266,14 @@ export default function HomePage() {
         )}
       </main>
 
-      {/* SEO Bilgi Kutusu & Alt Bilgi */}
+      {/* Modal */}
+      <AddCommunityModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onAdd={handleAddCommunity}
+      />
+
+      {/* Alt Bilgi */}
       <footer
         id="seo"
         className="border-t border-white/10 bg-[#05070C] mt-12 py-8 px-4"
