@@ -29,12 +29,12 @@ export default function HomePage() {
   }, []);
 
   const allCommunities = useMemo(() => {
-    const merged = [...customItems, ...COMMUNITIES];
+    const approvedCustom = customItems.filter((c) => c.approved !== false);
+    const merged = [...approvedCustom, ...COMMUNITIES];
     return merged.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
   }, [customItems]);
 
   const handleAddCommunity = async (newItem) => {
-    setCustomItems((prev) => [newItem, ...prev]);
     await addFirebaseCommunity(newItem);
   };
 
