@@ -2,77 +2,232 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { PLATFORMS } from "../../data/communities";
 import {
+  DEFAULT_SITE_SETTINGS,
   fetchFirebaseCommunities,
+  addFirebaseCommunity,
+  updateFirebaseCommunity,
   deleteFirebaseCommunity,
-  toggleVerifyFirebaseCommunity,
+  fetchSiteSettings,
+  saveSiteSettings,
 } from "../../lib/firebase";
 
-const ADMIN_PIN = "1234"; // Bunu kendine göre değiştir
+const ADMIN_PIN = "1234"; // Kendine göre değiştir
+
+const COLOR_MAP = {
+  WhatsApp: "text-emerald-400 bg-emerald-500/10 border-emerald-500/30",
+  Telegram: "text-sky-400 bg-sky-500/10 border-sky-500/30",
+  Discord: "text-indigo-400 bg-indigo-500/10 border-indigo-500/30",
+  Slack: "text-rose-400 bg-rose-500/10 border-rose-500/30",
+  Reddit: "text-orange-400 bg-orange-500/10 border-orange-500/30",
+  LinkedIn: "text-blue-400 bg-blue-500/10 border-blue-500/30",
+  Facebook: "text-blue-400 bg-blue-500/10 border-blue-500/30",
+  Twitch: "text-purple-400 bg-purple-500/10 border-purple-500/30",
+  Threads: "text-slate-300 bg-slate-500/10 border-slate-500/30",
+  Signal: "text-cyan-400 bg-cyan-500/10 border-cyan-500/30",
+};
+
+function makeSlug(text) {
+  return text
+    .toLowerCase()
+    .replace(/ç/g, "c")
+    .replace(/ğ/g, "g")
+    .replace(/ı/g, "i")
+    .replace(/ö/g, "o")
+    .replace(/ş/g, "s")
+    .replace(/ü/g, "u")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+}
 
 export default function AdminPage() {
   const [pin, setPin] = useState("");
   const [authorized, setAuthorized] = useState(false);
+  const [activeTab, setActiveTab] = useState("communities");
   const [items, setItems] = useState([]);
+  const [settings, setSettings] = useState(DEFAULT_SITE_SETTINGS);
   const [loading, setLoading] = useState(false);
+  const [statusMsg, setStatusMsg] = useState("");
+  const [search, setSearch] = useState("");
 
-  const loadItems = async () => {
+  // Düzenleme / Yeni ekleme state
+  const [editingItem, setEditingItem] = useState(null);
+  const [form, setForm] = useState({
+    name: "",
+    platform: "Telegram",
+    category: "Teknoloji",
+    members: "",
+    tags: "",
+    link: "",
+    desc: "",
+    seoScore: 95,
+    verified: true,
+    featured: false,
+  });
+
+  const showToast = (msg) => {
+    setStatusMsg(msg);
+    setTimeout(() => setStatusMsg(""), 3000);
+  };
+
+  const loadAll = async () => {
     setLoading(true);
-    const data = await fetchFirebaseCommunities();
-    setItems(data);
+    const [fbItems, siteData] = await Promise.all([
+      fetchFirebaseCommunities(),
+      fetchSiteSettings(),
+    ]);
+    setItems(fbItems);
+    setSettings(siteData);
     setLoading(false);
   };
 
   useEffect(() => {
-    if (authorized) {
-      loadItems();
-    }
+    if (authorized) loadAll();
   }, [authorized]);
 
   const handleLogin = (e) => {
     e.preventDefault();
-    if (pin === ADMIN_PIN) {
-      setAuthorized(true);
-    } else {
-      alert("Hatalı şifre!");
+    if (pin === ADMIN_PIN) setAuthorized(true);
+    else alert("Hatalı şifre!");
+  };
+
+  const handleSaveSettings = async (e) => {
+    e.preventDefault();
+    const ok = await saveSiteSettings(settings);
+    showToast(ok ? "Site ayarları kaydedildi!" : "Kaydetme hatası!");
+  };
+
+  const handleEditStart = (item) => {
+    setEditingItem(item);
+    setForm({
+      name: item.name || "",
+      platform: item.platform || "Telegram",
+      category: item.category || "Teknoloji",
+      members: item.members || "",
+      tags: (item.tags || []).join(", "),
+      link: item.link || "",
+      desc: item.desc || "",
+      seoScore: item.seoScore || 90,
+      verified: Boolean(item.verified),
+      featured: Boolean(item.featured),
+    });
+    setActiveTab("form");
+  };
+
+  const handleNewStart = () => {
+    setEditingItem(null);
+    setForm({
+      name: "",
+      platform: "Telegram",
+      category: "Teknoloji",
+      members: "",
+      tags: "",
+      link: "",
+      desc: "",
+      seoScore: 95,
+      verified: true,
+      featured: false,
+    });
+    setActiveTab("form");
+  };
+
+  const handleSaveCommunity = async (e) => {
+    e.preventDefault();
+    if (!form.name.trim() || !form.link.trim()) {
+      alert("İsim ve link zorunludur.");
+      return;
     }
+
+    const cleanTags = form.tags
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .map((t) => (t.startsWith("#") ? t : `#${t}`))
+      .slice(0, 4);
+
+    const payload = {
+      id: editingItem ? editingItem.id : Date.now(),
+      slug: editingItem ? editingItem.slug : makeSlug(form.name),
+      name: form.name.trim(),
+      platform: form.platform,
+      category: form.category,
+      members: form.members.trim() || "Yeni Topluluk",
+      seoScore: Number(form.seoScore) || 90,
+      verified: form.verified,
+      featured: form.featured,
+      tags: cleanTags.length ? cleanTags : [`#${form.category}`],
+      desc: form.desc.trim(),
+      color: COLOR_MAP[form.platform] || "text-amber-300 bg-amber-500/10 border-amber-500/30",
+      link: form.link.trim().startsWith("http")
+        ? form.link.trim()
+        : `https://${form.link.trim()}`,
+    };
+
+    if (editingItem) {
+      await updateFirebaseCommunity(editingItem.id, payload);
+      setItems((prev) =>
+        prev.map((c) => (c.id === editingItem.id ? payload : c))
+      );
+      showToast("Topluluk güncellendi!");
+    } else {
+      await addFirebaseCommunity(payload);
+      setItems((prev) => [payload, ...prev]);
+      showToast("Yeni topluluk eklendi!");
+    }
+    setActiveTab("communities");
   };
 
   const handleDelete = async (id) => {
-    if (!confirm("Bu topluluğu silmek istediğine emin misin?")) return;
+    if (!confirm("Bu topluluğu kalıcı olarak silmek istiyor musun?")) return;
     await deleteFirebaseCommunity(id);
     setItems((prev) => prev.filter((item) => item.id !== id));
+    showToast("Topluluk silindi.");
   };
 
-  const handleVerify = async (item) => {
-    const nextState = !item.verified;
-    await toggleVerifyFirebaseCommunity(item.id, nextState);
+  const handleToggle = async (item, field) => {
+    const nextVal = !item[field];
+    await updateFirebaseCommunity(item.id, { [field]: nextVal });
     setItems((prev) =>
-      prev.map((c) => (c.id === item.id ? { ...c, verified: nextState } : c))
+      prev.map((c) => (c.id === item.id ? { ...c, [field]: nextVal } : c))
     );
+    showToast("Durum güncellendi.");
   };
+
+  const filteredItems = items.filter((item) => {
+    const q = search.toLowerCase();
+    return (
+      !q ||
+      item.name?.toLowerCase().includes(q) ||
+      item.platform?.toLowerCase().includes(q) ||
+      item.category?.toLowerCase().includes(q)
+    );
+  });
 
   if (!authorized) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4 bg-[#07090F]">
         <form
           onSubmit={handleLogin}
-          className="glass-card w-full max-w-sm rounded-2xl p-6 space-y-4 text-center"
+          className="glass-card w-full max-w-sm rounded-3xl p-7 space-y-4 text-center"
         >
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-amber-300 to-amber-500 flex items-center justify-center text-slate-950 font-black text-xl">
+            C
+          </div>
           <h1 className="text-xl font-bold text-white">COMMUNIFY Admin</h1>
           <p className="text-xs text-slate-400">
-            Yönetim paneline erişmek için şifrenizi girin.
+            Tüm siteye müdahale etmek için şifrenizi girin.
           </p>
           <input
             type="password"
             value={pin}
             onChange={(e) => setPin(e.target.value)}
             placeholder="Şifre"
-            className="w-full rounded-xl bg-slate-900 border border-white/10 px-4 py-2.5 text-sm text-white text-center focus:outline-none focus:border-amber-400"
+            className="w-full rounded-xl bg-slate-900 border border-white/10 px-4 py-3 text-sm text-white text-center focus:outline-none focus:border-amber-400"
           />
           <button
             type="submit"
-            className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm"
+            className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm"
           >
             Giriş Yap
           </button>
@@ -82,85 +237,492 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#07090F] text-white p-4 sm:p-8">
-      <div className="max-w-5xl mx-auto">
-        <div className="flex items-center justify-between mb-6">
+    <div className="min-h-screen bg-[#07090F] text-white p-4 sm:p-6">
+      <div className="max-w-6xl mx-auto">
+        {/* Üst Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div>
-            <h1 className="text-2xl font-bold">Yönetim Paneli</h1>
+            <h1 className="text-xl sm:text-2xl font-bold">
+              COMMUNIFY Yönetim Paneli
+            </h1>
             <p className="text-xs text-slate-400">
-              Firebase&apos;e eklenen toplam {items.length} topluluk
+              {items.length} topluluk • Tüm site ayarları canlı kontrol
             </p>
           </div>
-          <Link
-            href="/"
-            className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-xs hover:bg-white/10"
-          >
-            ← Siteye Dön
-          </Link>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleNewStart}
+              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-xs"
+            >
+              + Yeni Ekle
+            </button>
+            <Link
+              href="/"
+              className="px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs hover:bg-white/10"
+            >
+              ← Siteyi Gör
+            </Link>
+          </div>
         </div>
 
-        {loading ? (
-          <div className="glass-card rounded-2xl p-8 text-center text-slate-400 text-sm">
-            Yükleniyor...
+        {/* Bildirim */}
+        {statusMsg && (
+          <div className="mb-4 px-4 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
+            ✓ {statusMsg}
           </div>
-        ) : items.length === 0 ? (
-          <div className="glass-card rounded-2xl p-8 text-center text-slate-400 text-sm">
-            Henüz kullanıcılar tarafından eklenmiş topluluk yok.
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {items.map((item) => (
-              <div
-                key={item.id}
-                className="glass-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-amber-300">
-                      {item.platform}
-                    </span>
-                    <span className="text-xs text-slate-500">•</span>
-                    <span className="text-xs text-slate-400">
-                      {item.category}
-                    </span>
-                    {item.verified && (
-                      <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
-                        ✓ Doğrulanmış
-                      </span>
-                    )}
-                  </div>
-                  <h2 className="font-bold text-base mt-1">{item.name}</h2>
-                  <a
-                    href={item.link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs text-sky-400 hover:underline break-all"
-                  >
-                    {item.link}
-                  </a>
-                </div>
+        )}
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => handleVerify(item)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
-                      item.verified
-                        ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
-                        : "bg-white/5 text-slate-300 border-white/10 hover:border-emerald-400"
-                    }`}
-                  >
-                    {item.verified ? "Onayı Kaldır" : "✓ Doğrula"}
-                  </button>
-                  <button
-                    onClick={() => handleDelete(item.id)}
-                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-500/10 text-rose-400 border border-rose-500/30 hover:bg-rose-500/20"
-                  >
-                    Sil
-                  </button>
-                </div>
+        {/* Sekmeler */}
+        <div className="flex flex-wrap gap-2 mb-6 border-b border-white/10 pb-3">
+          {[
+            { id: "communities", label: "Topluluklar" },
+            { id: "general", label: "Site Metinleri & Marka" },
+            { id: "announcement", label: "Duyuru Bandı" },
+            { id: "seo", label: "SEO & İstatistikler" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-4 py-2 rounded-xl text-xs font-medium border transition ${
+                activeTab === tab.id
+                  ? "bg-amber-400 text-slate-950 border-amber-300"
+                  : "bg-white/5 text-slate-300 border-white/10 hover:border-white/30"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {/* SEKME 1: TOPLULUK LİSTESİ */}
+        {activeTab === "communities" && (
+          <div className="space-y-4">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Topluluk, platform veya kategori ara..."
+              className="w-full rounded-xl bg-slate-900 border border-white/10 px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400"
+            />
+
+            {loading ? (
+              <div className="glass-card rounded-2xl p-8 text-center text-slate-400 text-sm">
+                Yükleniyor...
               </div>
-            ))}
+            ) : filteredItems.length === 0 ? (
+              <div className="glass-card rounded-2xl p-8 text-center text-slate-400 text-sm">
+                Kayıtlı topluluk bulunamadı. Sağ üstten &quot;+ Yeni Ekle&quot; butonunu kullanabilirsin.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {filteredItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="glass-card rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-amber-300">
+                          {item.platform}
+                        </span>
+                        <span className="text-xs text-slate-500">•</span>
+                        <span className="text-xs text-slate-400">
+                          {item.category}
+                        </span>
+                        <span className="text-xs text-slate-500">•</span>
+                        <span className="text-xs text-slate-400">
+                          SEO: {item.seoScore || 90}
+                        </span>
+                        {item.verified && (
+                          <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                            ✓ Doğrulanmış
+                          </span>
+                        )}
+                        {item.featured && (
+                          <span className="text-[10px] text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full">
+                            ★ Öne Çıkan
+                          </span>
+                        )}
+                      </div>
+                      <h2 className="font-bold text-base">{item.name}</h2>
+                      <a
+                        href={item.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs text-sky-400 hover:underline break-all"
+                      >
+                        {item.link}
+                      </a>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        onClick={() => handleToggle(item, "featured")}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs border ${
+                          item.featured
+                            ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                            : "bg-white/5 text-slate-300 border-white/10"
+                        }`}
+                      >
+                        ★ {item.featured ? "Vitrinde" : "Öne Çıkar"}
+                      </button>
+                      <button
+                        onClick={() => handleToggle(item, "verified")}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs border ${
+                          item.verified
+                            ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                            : "bg-white/5 text-slate-300 border-white/10"
+                        }`}
+                      >
+                        ✓ {item.verified ? "Onaylı" : "Onayla"}
+                      </button>
+                      <button
+                        onClick={() => handleEditStart(item)}
+                        className="px-2.5 py-1.5 rounded-lg text-xs bg-sky-500/15 text-sky-300 border border-sky-500/30"
+                      >
+                        Düzenle
+                      </button>
+                      <button
+                        onClick={() => handleDelete(item.id)}
+                        className="px-2.5 py-1.5 rounded-lg text-xs bg-rose-500/15 text-rose-400 border border-rose-500/30"
+                      >
+                        Sil
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
+        )}
+
+        {/* SEKME 2: TOPLULUK EKLE / DÜZENLE FORMU */}
+        {activeTab === "form" && (
+          <form
+            onSubmit={handleSaveCommunity}
+            className="glass-card rounded-2xl p-6 space-y-4 max-w-2xl"
+          >
+            <h2 className="text-lg font-bold">
+              {editingItem ? "Topluluğu Düzenle" : "Yeni Topluluk Ekle"}
+            </h2>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Ad *</label>
+                <input
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Platform</label>
+                <select
+                  value={form.platform}
+                  onChange={(e) => setForm({ ...form, platform: e.target.value })}
+                  className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+                >
+                  {PLATFORMS.filter((p) => p !== "Hepsi").map((p) => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Kategori</label>
+                <input
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                  className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Üye Sayısı</label>
+                <input
+                  value={form.members}
+                  onChange={(e) => setForm({ ...form, members: e.target.value })}
+                  placeholder="Örn: 5.4K Üye"
+                  className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Davet Linki *</label>
+              <input
+                value={form.link}
+                onChange={(e) => setForm({ ...form, link: e.target.value })}
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Etiketler (virgülle)</label>
+                <input
+                  value={form.tags}
+                  onChange={(e) => setForm({ ...form, tags: e.target.value })}
+                  placeholder="#AI, #Kripto"
+                  className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">SEO Skoru (0-100)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={form.seoScore}
+                  onChange={(e) => setForm({ ...form, seoScore: e.target.value })}
+                  className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Açıklama</label>
+              <textarea
+                rows={3}
+                value={form.desc}
+                onChange={(e) => setForm({ ...form, desc: e.target.value })}
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-6 text-sm">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.verified}
+                  onChange={(e) => setForm({ ...form, verified: e.target.checked })}
+                />
+                ✓ Doğrulanmış Rozeti
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.featured}
+                  onChange={(e) => setForm({ ...form, featured: e.target.checked })}
+                />
+                ★ Sponsorlu / Öne Çıkan
+              </label>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="submit"
+                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm"
+              >
+                Kaydet
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("communities")}
+                className="px-6 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm"
+              >
+                Vazgeç
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* SEKME 3: GENEL METİNLER */}
+        {activeTab === "general" && (
+          <form
+            onSubmit={handleSaveSettings}
+            className="glass-card rounded-2xl p-6 space-y-4 max-w-2xl"
+          >
+            <h2 className="text-lg font-bold">Site Metinleri & Marka</h2>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Marka Adı</label>
+                <input
+                  value={settings.brandName}
+                  onChange={(e) =>
+                    setSettings({ ...settings, brandName: e.target.value })
+                  }
+                  className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Üst Alt-Başlık</label>
+                <input
+                  value={settings.brandSubtitle}
+                  onChange={(e) =>
+                    setSettings({ ...settings, brandSubtitle: e.target.value })
+                  }
+                  className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Üst Rozet Yazısı</label>
+              <input
+                value={settings.badgeText}
+                onChange={(e) =>
+                  setSettings({ ...settings, badgeText: e.target.value })
+                }
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Ana Başlık (Hero H1)</label>
+              <input
+                value={settings.heroTitle}
+                onChange={(e) =>
+                  setSettings({ ...settings, heroTitle: e.target.value })
+                }
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Ana Açıklama</label>
+              <textarea
+                rows={3}
+                value={settings.heroDesc}
+                onChange={(e) =>
+                  setSettings({ ...settings, heroDesc: e.target.value })
+                }
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Ekleme Butonu Yazısı</label>
+                <input
+                  value={settings.addButtonText}
+                  onChange={(e) =>
+                    setSettings({ ...settings, addButtonText: e.target.value })
+                  }
+                  className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Alt Bilgi (Footer)</label>
+                <input
+                  value={settings.footerText}
+                  onChange={(e) =>
+                    setSettings({ ...settings, footerText: e.target.value })
+                  }
+                  className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+                />
+              </div>
+            </div>
+            <button
+              type="submit"
+              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm"
+            >
+              Ayarları Kaydet
+            </button>
+          </form>
+        )}
+
+        {/* SEKME 4: DUYURU BANDI */}
+        {activeTab === "announcement" && (
+          <form
+            onSubmit={handleSaveSettings}
+            className="glass-card rounded-2xl p-6 space-y-4 max-w-2xl"
+          >
+            <h2 className="text-lg font-bold">Üst Duyuru / Reklam Bandı</h2>
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <input
+                type="checkbox"
+                checked={settings.announcementActive}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    announcementActive: e.target.checked,
+                  })
+                }
+              />
+              Duyuru bandını sitede göster
+            </label>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Duyuru Metni</label>
+              <input
+                value={settings.announcementText}
+                onChange={(e) =>
+                  setSettings({ ...settings, announcementText: e.target.value })
+                }
+                placeholder="Örn: Haftanın sponsorlu kanalı yayında! İncelemek için tıkla."
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Tıklanınca Gideceği Link (isteğe bağlı)</label>
+              <input
+                value={settings.announcementLink}
+                onChange={(e) =>
+                  setSettings({ ...settings, announcementLink: e.target.value })
+                }
+                placeholder="https://..."
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm"
+            >
+              Duyuruyu Kaydet
+            </button>
+          </form>
+        )}
+
+        {/* SEKME 5: SEO & İSTATİSTİKLER */}
+        {activeTab === "seo" && (
+          <form
+            onSubmit={handleSaveSettings}
+            className="glass-card rounded-2xl p-6 space-y-4 max-w-2xl"
+          >
+            <h2 className="text-lg font-bold">SEO & İstatistik Etiketleri</h2>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Google Başlık (Meta Title)</label>
+              <input
+                value={settings.seoTitle}
+                onChange={(e) =>
+                  setSettings({ ...settings, seoTitle: e.target.value })
+                }
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Google Açıklama (Meta Description)</label>
+              <textarea
+                rows={3}
+                value={settings.seoDesc}
+                onChange={(e) =>
+                  setSettings({ ...settings, seoDesc: e.target.value })
+                }
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">2. İstatistik Değeri</label>
+                <input
+                  value={settings.statValue2}
+                  onChange={(e) =>
+                    setSettings({ ...settings, statValue2: e.target.value })
+                  }
+                  className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">4. İstatistik Değeri</label>
+                <input
+                  value={settings.statValue4}
+                  onChange={(e) =>
+                    setSettings({ ...settings, statValue4: e.target.value })
+                  }
+                  className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+                />
+              </div>
+            </div>
+            <button
+              type="submit"
+              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm"
+            >
+              Kaydet
+            </button>
+          </form>
         )}
       </div>
     </div>
