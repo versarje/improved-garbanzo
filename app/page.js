@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
+import AdBanner from "./components/AdBanner";
 import { COMMUNITIES, PLATFORMS } from "../data/communities";
 import AddCommunityModal from "./components/AddCommunityModal";
 import {
