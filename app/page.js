@@ -424,7 +424,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#07090F] text-white pb-20">
+<div className="min-h-screen bg-[#07090F] text-white pb-20 overflow-x-hidden w-full">
       {/* Duyuru Bandı */}
       {settings.announcementActive && settings.announcementText && (
         <div className="bg-amber-400 text-slate-950 text-xs font-bold py-2 px-4 text-center">
