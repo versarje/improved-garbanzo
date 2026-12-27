@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { COMMUNITIES } from "../../../../data/communities";
 import { fetchFirebaseCommunities } from "../../../../lib/firebase";
+import CommunityActions from "../../../../components/CommunityActions";
 
 export const dynamic = "force-dynamic";
 
@@ -64,12 +65,21 @@ export default async function CommunityDetailPage({ params }) {
             Ana Sayfa
           </Link>
           <span>/</span>
-          <span className="capitalize text-slate-300">{item.platform}</span>
+          <Link
+            href={`/topluluk/${item.platform.toLowerCase()}`}
+            className="capitalize text-slate-300 hover:text-amber-300"
+          >
+            {item.platform}
+          </Link>
           <span>/</span>
           <span className="text-amber-300 truncate">{item.name}</span>
         </div>
 
-        <div className="glass-card rounded-3xl p-6 sm:p-10">
+        <div
+          className={`glass-card rounded-3xl p-6 sm:p-10 ${
+            item.featured ? "border-amber-400/60" : ""
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
             <span
               className={`text-xs font-semibold px-3 py-1.5 rounded-full border ${item.color}`}
@@ -77,6 +87,11 @@ export default async function CommunityDetailPage({ params }) {
               {item.platform} • {item.category}
             </span>
             <div className="flex items-center gap-2">
+              {item.featured && (
+                <span className="text-xs font-extrabold text-slate-950 bg-gradient-to-r from-amber-300 to-amber-500 px-3 py-1 rounded-full">
+                  ★ VİTRİN
+                </span>
+              )}
               {item.verified && (
                 <span className="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full">
                   ✓ Doğrulanmış Topluluk
@@ -122,12 +137,14 @@ export default async function CommunityDetailPage({ params }) {
               {item.platform} Üzerinden Katıl →
             </a>
             <Link
-              href="/"
+              href={`/topluluk/${item.platform.toLowerCase()}`}
               className="py-3.5 px-6 rounded-xl bg-white/5 border border-white/10 text-slate-200 font-medium text-sm text-center hover:bg-white/10 transition"
             >
-              Geri Dön
+              Diğer {item.platform} Grupları
             </Link>
           </div>
+
+          <CommunityActions item={item} />
         </div>
       </main>
     </div>
