@@ -8,6 +8,8 @@ import {
   fetchFirebaseCommunities,
   fetchSiteSettings,
   addFirebaseCommunity,
+  signUpUser,
+  signInUser,
 } from "../lib/firebase";
 import {
   PLATFORM_ICONS,
@@ -73,6 +75,14 @@ export default function HomePage() {
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [showSponsorBar, setShowSponsorBar] = useState(true);
 
+  // Üyelik / Oturum State'leri
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authMode, setAuthMode] = useState("login"); // "login" | "register"
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authError, setAuthError] = useState("");
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newCommunity, setNewCommunity] = useState({
     name: "",
@@ -99,10 +109,54 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
+    const saved = localStorage.getItem("communify_user");
+    if (saved) {
+      try {
+        setCurrentUser(JSON.parse(saved));
+      } catch {}
+    }
+  }, []);
+
+  useEffect(() => {
     const onScroll = () => setShowScrollTop(window.scrollY > 400);
     window.addEventListener("scroll", onScroll);
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  const openAddCommunity = (prefillName = "") => {
+    if (prefillName) {
+      setNewCommunity((prev) => ({ ...prev, name: prefillName }));
+    }
+    if (!currentUser) {
+      setAuthMode("login");
+      setAuthModalOpen(true);
+      return;
+    }
+    setIsModalOpen(true);
+  };
+
+  const handleAuthSubmit = async (e) => {
+    e.preventDefault();
+    setAuthError("");
+    const fn = authMode === "register" ? signUpUser : signInUser;
+    const res = await fn(authEmail.trim(), authPassword);
+    if (!res.ok) {
+      setAuthError(res.error);
+      return;
+    }
+    const userObj = { email: res.email, uid: res.uid, idToken: res.idToken };
+    setCurrentUser(userObj);
+    localStorage.setItem("communify_user", JSON.stringify(userObj));
+    setAuthModalOpen(false);
+    setAuthEmail("");
+    setAuthPassword("");
+    setIsModalOpen(true);
+  };
+
+  const handleUserLogout = () => {
+    setCurrentUser(null);
+    localStorage.removeItem("communify_user");
+  };
 
   const approvedCommunities = communities.filter((c) => c.approved !== false);
   const activeVitrinCount = approvedCommunities.filter(isVitrinActive).length;
@@ -161,6 +215,12 @@ export default function HomePage() {
 
   const handleAddSubmit = async (e) => {
     e.preventDefault();
+    if (!currentUser) {
+      setIsModalOpen(false);
+      setAuthModalOpen(true);
+      return;
+    }
+
     if (!newCommunity.name.trim() || !newCommunity.link.trim()) {
       alert("Lütfen topluluk adı ve davet linkini girin.");
       return;
@@ -212,6 +272,8 @@ export default function HomePage() {
       featured: false,
       approved: false,
       tier: "normal",
+      ownerUid: currentUser.uid || "",
+      ownerEmail: currentUser.email || "",
       badges: newCommunity.badges,
       tags: cleanTags.length ? cleanTags : [`#${newCommunity.category}`],
       desc: newCommunity.desc.trim(),
@@ -227,7 +289,7 @@ export default function HomePage() {
     if (ok) {
       setCommunities((prev) => [payload, ...prev]);
       sendTelegramAlert(
-        `🆕 <b>Yeni Topluluk Önerildi!</b>\nAd: ${payload.name}\nPlatform: ${payload.platform}\nLink: ${payload.link}`
+        `🆕 <b>Yeni Topluluk Önerildi!</b>\nAd: ${payload.name}\nPlatform: ${payload.platform}\nEkleyen: ${payload.ownerEmail}\nLink: ${payload.link}`
       );
       alert(
         "Topluluğunuz gönderildi! Yönetici onayından sonra yayına alınacaktır."
@@ -270,13 +332,13 @@ export default function HomePage() {
 
       {/* Üst Menü */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#07090F]/85 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
-          <Link href="/" className="flex items-center gap-2.5 shrink-0">
+        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
+          <Link href="/" className="flex items-center gap-2 shrink-0">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-300 to-amber-500 flex items-center justify-center text-slate-950 font-black">
               C
             </div>
             <div>
-              <span className="font-bold tracking-wider text-white block leading-none">
+              <span className="font-bold tracking-wider text-white block leading-none text-sm">
                 {settings.brandName || "COMMUNIFY"}
               </span>
               <span className="text-[10px] text-slate-400 leading-none">
@@ -285,7 +347,7 @@ export default function HomePage() {
             </div>
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <Link
               href="/en-iyi"
               className="hidden sm:inline-block px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-200 hover:bg-white/10"
@@ -298,11 +360,30 @@ export default function HomePage() {
             >
               ★ Vitrin
             </Link>
+            {currentUser ? (
+              <button
+                onClick={handleUserLogout}
+                className="px-2.5 sm:px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-[11px] text-slate-300 hover:text-rose-300 shrink-0"
+                title={currentUser.email}
+              >
+                Çıkış
+              </button>
+            ) : (
+              <button
+                onClick={() => {
+                  setAuthMode("login");
+                  setAuthModalOpen(true);
+                }}
+                className="px-2.5 sm:px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-[11px] text-slate-300 hover:text-white shrink-0"
+              >
+                Giriş
+              </button>
+            )}
             <button
-              onClick={() => setIsModalOpen(true)}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-xs hover:opacity-90 transition shrink-0"
+              onClick={() => openAddCommunity()}
+              className="px-3 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-xs hover:opacity-90 transition shrink-0"
             >
-              {settings.addButtonText || "+ Topluluk Ekle"}
+              {settings.addButtonText || "+ Ekle"}
             </button>
           </div>
         </div>
@@ -472,13 +553,7 @@ export default function HomePage() {
               <strong>&quot;{searchQuery}&quot;</strong> için sonuç bulunamadı.
             </p>
             <button
-              onClick={() => {
-                setNewCommunity((prev) => ({
-                  ...prev,
-                  name: searchQuery.trim(),
-                }));
-                setIsModalOpen(true);
-              }}
+              onClick={() => openAddCommunity(searchQuery.trim())}
               className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-xs"
             >
               + Bu Grubu İlk Sen Öner
@@ -654,7 +729,7 @@ export default function HomePage() {
               </Link>
               <button
                 type="button"
-                onClick={() => setIsModalOpen(true)}
+                onClick={() => openAddCommunity()}
                 className="text-center px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-slate-200 font-medium text-xs hover:bg-white/10"
               >
                 Ücretsiz Ekle
@@ -722,6 +797,69 @@ export default function HomePage() {
         >
           ↑
         </button>
+      )}
+
+      {/* Üye Girişi / Kayıt Modalı */}
+      {authModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleAuthSubmit}
+            className="glass-card w-full max-w-sm rounded-3xl p-6 space-y-4 bg-[#0B0F1A]"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">
+                {authMode === "register" ? "Üye Ol" : "Giriş Yap"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(false)}
+                className="text-slate-400 hover:text-white text-lg"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-slate-400">
+              Yeni topluluk eklemek için ücretsiz üye olmanız veya giriş yapmanız
+              gerekmektedir.
+            </p>
+            <input
+              type="email"
+              value={authEmail}
+              onChange={(e) => setAuthEmail(e.target.value)}
+              placeholder="E-posta adresiniz"
+              required
+              className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2.5 text-sm text-white"
+            />
+            <input
+              type="password"
+              value={authPassword}
+              onChange={(e) => setAuthPassword(e.target.value)}
+              placeholder="Şifre (en az 6 karakter)"
+              minLength={6}
+              required
+              className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2.5 text-sm text-white"
+            />
+            {authError && <p className="text-xs text-rose-400">{authError}</p>}
+            <button
+              type="submit"
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm"
+            >
+              {authMode === "register" ? "Üye Ol & Devam Et" : "Giriş Yap"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode(authMode === "register" ? "login" : "register");
+                setAuthError("");
+              }}
+              className="w-full text-xs text-amber-300 hover:underline"
+            >
+              {authMode === "register"
+                ? "Zaten hesabın var mı? Giriş yap"
+                : "Hesabın yok mu? Hemen üye ol"}
+            </button>
+          </form>
+        </div>
       )}
 
       {/* Topluluk Ekle Modalı */}
