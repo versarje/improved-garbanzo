@@ -9,6 +9,15 @@ import {
   fetchSiteSettings,
   addFirebaseCommunity,
 } from "../lib/firebase";
+import {
+  PLATFORM_ICONS,
+  RULE_BADGES,
+  TIER_STYLES,
+  isLinkSafe,
+  isNewCommunity,
+  isVitrinActive,
+  sendTelegramAlert,
+} from "../lib/helpers";
 import AdBanner from "./components/AdBanner";
 
 function normalizeLink(url = "") {
@@ -46,6 +55,8 @@ const COLOR_MAP = {
   Signal: "text-cyan-400 bg-cyan-500/10 border-cyan-500/30",
 };
 
+const PAGE_SIZE = 12;
+
 export default function HomePage() {
   const [communities, setCommunities] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SITE_SETTINGS);
@@ -56,6 +67,11 @@ export default function HomePage() {
   const [sortBy, setSortBy] = useState("featured");
   const [onlyVerified, setOnlyVerified] = useState(false);
   const [onlyFeatured, setOnlyFeatured] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
+  const [copiedId, setCopiedId] = useState(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+  const [showSponsorBar, setShowSponsorBar] = useState(true);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newCommunity, setNewCommunity] = useState({
@@ -66,6 +82,7 @@ export default function HomePage() {
     tags: "",
     link: "",
     desc: "",
+    badges: [],
   });
 
   useEffect(() => {
@@ -81,11 +98,19 @@ export default function HomePage() {
     loadData();
   }, []);
 
-  const filteredCommunities = communities
+  useEffect(() => {
+    const onScroll = () => setShowScrollTop(window.scrollY > 400);
+    window.addEventListener("scroll", onScroll);
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const approvedCommunities = communities.filter((c) => c.approved !== false);
+  const activeVitrinCount = approvedCommunities.filter(isVitrinActive).length;
+
+  const filteredCommunities = approvedCommunities
     .filter((item) => {
-      if (item.approved === false) return false;
       if (onlyVerified && !item.verified) return false;
-      if (onlyFeatured && !item.featured) return false;
+      if (onlyFeatured && !isVitrinActive(item)) return false;
       if (selectedPlatform !== "Hepsi" && item.platform !== selectedPlatform)
         return false;
       if (searchQuery.trim()) {
@@ -94,33 +119,57 @@ export default function HomePage() {
           item.name?.toLowerCase().includes(q) ||
           item.category?.toLowerCase().includes(q) ||
           item.desc?.toLowerCase().includes(q) ||
-          (item.tags || []).some((t) => t.toLowerCase().includes(q))
+          (item.tags || []).some((t) => t.toLowerCase().includes(q)) ||
+          (item.badges || []).some((b) => b.toLowerCase().includes(q))
         );
       }
       return true;
     })
     .sort((a, b) => {
       if (sortBy === "featured") {
-        if (Boolean(a.featured) !== Boolean(b.featured))
-          return a.featured ? -1 : 1;
+        const av = isVitrinActive(a);
+        const bv = isVitrinActive(b);
+        if (av !== bv) return av ? -1 : 1;
         return (b.id || 0) - (a.id || 0);
       }
-      if (sortBy === "newest") {
-        return (b.id || 0) - (a.id || 0);
-      }
-      if (sortBy === "seo") {
-        return (b.seoScore || 0) - (a.seoScore || 0);
-      }
-      if (sortBy === "az") {
+      if (sortBy === "newest") return (b.id || 0) - (a.id || 0);
+      if (sortBy === "seo") return (b.seoScore || 0) - (a.seoScore || 0);
+      if (sortBy === "az")
         return (a.name || "").localeCompare(b.name || "", "tr");
-      }
       return 0;
     });
+
+  const visibleItems = filteredCommunities.slice(0, visibleCount);
+  const hasMore = visibleCount < filteredCommunities.length;
+
+  const handleCopyLink = (e, item) => {
+    e.preventDefault();
+    e.stopPropagation();
+    navigator.clipboard?.writeText(item.link || "");
+    setCopiedId(item.id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const toggleNewBadge = (badge) => {
+    setNewCommunity((prev) => ({
+      ...prev,
+      badges: prev.badges.includes(badge)
+        ? prev.badges.filter((b) => b !== badge)
+        : [...prev.badges, badge].slice(0, 3),
+    }));
+  };
 
   const handleAddSubmit = async (e) => {
     e.preventDefault();
     if (!newCommunity.name.trim() || !newCommunity.link.trim()) {
       alert("Lütfen topluluk adı ve davet linkini girin.");
+      return;
+    }
+
+    if (!isLinkSafe(newCommunity.link)) {
+      alert(
+        "Güvenlik uyarısı: Yalnızca bilinen platform davet linkleri (t.me, chat.whatsapp.com, discord.gg, reddit.com vb.) kabul edilmektedir."
+      );
       return;
     }
 
@@ -162,6 +211,8 @@ export default function HomePage() {
       verified: false,
       featured: false,
       approved: false,
+      tier: "normal",
+      badges: newCommunity.badges,
       tags: cleanTags.length ? cleanTags : [`#${newCommunity.category}`],
       desc: newCommunity.desc.trim(),
       color:
@@ -175,7 +226,12 @@ export default function HomePage() {
     const ok = await addFirebaseCommunity(payload);
     if (ok) {
       setCommunities((prev) => [payload, ...prev]);
-      alert("Topluluğunuz gönderildi! Yönetici onayından sonra yayına alınacaktır.");
+      sendTelegramAlert(
+        `🆕 <b>Yeni Topluluk Önerildi!</b>\nAd: ${payload.name}\nPlatform: ${payload.platform}\nLink: ${payload.link}`
+      );
+      alert(
+        "Topluluğunuz gönderildi! Yönetici onayından sonra yayına alınacaktır."
+      );
       setIsModalOpen(false);
       setNewCommunity({
         name: "",
@@ -185,6 +241,7 @@ export default function HomePage() {
         tags: "",
         link: "",
         desc: "",
+        badges: [],
       });
     } else {
       alert("Gönderim sırasında bir hata oluştu.");
@@ -192,7 +249,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#07090F] text-white">
+    <div className="min-h-screen bg-[#07090F] text-white pb-16">
       {/* Duyuru Bandı */}
       {settings.announcementActive && settings.announcementText && (
         <div className="bg-amber-400 text-slate-950 text-xs font-bold py-2 px-4 text-center">
@@ -200,7 +257,7 @@ export default function HomePage() {
             <a
               href={settings.announcementLink}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="nofollow noopener noreferrer"
               className="hover:underline"
             >
               {settings.announcementText} →
@@ -213,7 +270,7 @@ export default function HomePage() {
 
       {/* Üst Menü */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#07090F]/85 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-2.5 shrink-0">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-300 to-amber-500 flex items-center justify-center text-slate-950 font-black">
               C
@@ -228,59 +285,104 @@ export default function HomePage() {
             </div>
           </Link>
 
-          <button
-            onClick={() => setIsModalOpen(true)}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-xs hover:opacity-90 transition shrink-0"
-          >
-            {settings.addButtonText || "+ Topluluk Ekle"}
-          </button>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/en-iyi"
+              className="hidden sm:inline-block px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-200 hover:bg-white/10"
+            >
+              🏆 En İyiler
+            </Link>
+            <Link
+              href="/reklam"
+              className="hidden sm:inline-block px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-400/30 text-xs text-amber-300 hover:bg-amber-500/20"
+            >
+              ★ Vitrin
+            </Link>
+            <button
+              onClick={() => setIsModalOpen(true)}
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-xs hover:opacity-90 transition shrink-0"
+            >
+              {settings.addButtonText || "+ Topluluk Ekle"}
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Hero Bölümü */}
-      <section className="max-w-5xl mx-auto px-4 pt-12 pb-8 text-center">
+      <section className="max-w-5xl mx-auto px-4 pt-10 pb-6 text-center">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 text-xs font-semibold mb-4">
           {settings.badgeText || "★ 10+ Platformda Doğrulanmış Topluluklar"}
         </div>
         <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
           {settings.heroTitle || "En İyi Topluluk, Grup ve Kanalları Keşfet"}
         </h1>
-        <p className="mt-4 text-sm sm:text-base text-slate-400 max-w-2xl mx-auto">
+        <p className="mt-3 text-sm sm:text-base text-slate-400 max-w-2xl mx-auto">
           {settings.heroDesc ||
             "WhatsApp, Telegram, Discord, Slack, Reddit ve daha fazlasında güncel, aktif ve doğrulanmış topluluklara tek merkezden ulaş."}
         </p>
 
+        {/* Otomatik Canlı İstatistik Şeridi */}
+        <div className="mt-6 grid grid-cols-3 gap-2 max-w-lg mx-auto">
+          <div className="rounded-2xl bg-white/[0.03] border border-white/10 py-2.5 px-2">
+            <div className="text-lg sm:text-xl font-black text-amber-300">
+              {approvedCommunities.length}
+            </div>
+            <div className="text-[10px] text-slate-400">Onaylı Topluluk</div>
+          </div>
+          <div className="rounded-2xl bg-white/[0.03] border border-white/10 py-2.5 px-2">
+            <div className="text-lg sm:text-xl font-black text-emerald-400">
+              {PLATFORMS.length - 1}
+            </div>
+            <div className="text-[10px] text-slate-400">Platform</div>
+          </div>
+          <div className="rounded-2xl bg-white/[0.03] border border-white/10 py-2.5 px-2">
+            <div className="text-lg sm:text-xl font-black text-purple-400">
+              {activeVitrinCount}
+            </div>
+            <div className="text-[10px] text-slate-400">Aktif Vitrin</div>
+          </div>
+        </div>
+
         {/* Arama */}
-        <div className="mt-8 max-w-xl mx-auto">
+        <div className="mt-6 max-w-xl mx-auto">
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setVisibleCount(PAGE_SIZE);
+            }}
             placeholder="Grup, kanal, kategori veya #etiket ara..."
             className="w-full rounded-2xl bg-slate-900/90 border border-white/15 px-5 py-3.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-amber-400"
           />
         </div>
 
         {/* Platform Sekmeleri */}
-        <div className="mt-6 flex items-center gap-2 overflow-x-auto flex-nowrap pb-2 justify-start sm:justify-center">
+        <div className="mt-5 flex items-center gap-2 overflow-x-auto flex-nowrap pb-2 justify-start sm:justify-center">
           {PLATFORMS.map((platform) => (
             <button
               key={platform}
-              onClick={() => setSelectedPlatform(platform)}
-              className={`px-4 py-2 rounded-xl text-xs font-medium border transition whitespace-nowrap shrink-0 ${
+              onClick={() => {
+                setSelectedPlatform(platform);
+                setVisibleCount(PAGE_SIZE);
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
                 selectedPlatform === platform
                   ? "bg-amber-400 text-slate-950 border-amber-300 font-bold"
                   : "bg-white/5 text-slate-300 border-white/10 hover:border-white/25"
               }`}
             >
-              {platform}
+              {PLATFORM_ICONS[platform] && (
+                <span>{PLATFORM_ICONS[platform]}</span>
+              )}
+              <span>{platform}</span>
             </button>
           ))}
         </div>
       </section>
 
       {/* Ana Liste */}
-      <main id="kesfet" className="max-w-7xl mx-auto px-4 pb-16">
+      <main id="kesfet" className="max-w-7xl mx-auto px-4 pb-12">
         <AdBanner
           slot="Üst / Orta Banner"
           active={settings.adMiddleActive}
@@ -346,66 +448,156 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Kartlar */}
+        {/* Kartlar / Skeleton Loading / Boş Arama */}
         {loading ? (
-          <div className="text-center py-16 text-slate-400 text-sm">
-            Topluluklar yükleniyor...
-          </div>
-        ) : filteredCommunities.length === 0 ? (
-          <div className="text-center py-16 glass-card rounded-2xl text-slate-400 text-sm">
-            Aramanızla eşleşen topluluk bulunamadı.
-          </div>
-        ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {filteredCommunities.map((item) => (
-              <Link
-                key={item.id}
-                href={`/topluluk/${item.platform.toLowerCase()}/${item.slug}`}
-                className={`glass-card rounded-2xl p-5 flex flex-col justify-between transition hover:-translate-y-0.5 ${
-                  item.featured ? "border-amber-400/50" : "border-white/10"
-                }`}
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div
+                key={i}
+                className="rounded-2xl p-5 bg-white/[0.03] border border-white/10 animate-pulse space-y-3"
               >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <span
-                      className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border ${
-                        item.color ||
-                        COLOR_MAP[item.platform] ||
-                        "text-amber-300 bg-amber-500/10 border-amber-500/30"
-                      }`}
-                    >
-                      {item.platform}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {item.featured && (
-                        <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full">
-                          ★ VİTRİN
-                        </span>
-                      )}
-                      {item.verified && (
-                        <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
-                          ✓ Onaylı
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <h2 className="font-bold text-lg text-white mb-1">
-                    {item.name}
-                  </h2>
-                  <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
-                    {item.desc}
-                  </p>
+                <div className="flex justify-between">
+                  <div className="h-6 w-20 bg-white/10 rounded-lg" />
+                  <div className="h-5 w-14 bg-white/10 rounded-full" />
                 </div>
-
-                <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs">
-                  <span className="text-slate-400">{item.category}</span>
-                  <span className="text-amber-300 font-semibold">
-                    İncele →
-                  </span>
-                </div>
-              </Link>
+                <div className="h-5 w-3/4 bg-white/10 rounded" />
+                <div className="h-4 w-full bg-white/5 rounded" />
+                <div className="h-4 w-2/3 bg-white/5 rounded" />
+              </div>
             ))}
           </div>
+        ) : visibleItems.length === 0 ? (
+          <div className="text-center py-14 px-4 glass-card rounded-2xl space-y-4">
+            <p className="text-slate-300 text-sm">
+              <strong>&quot;{searchQuery}&quot;</strong> için sonuç bulunamadı.
+            </p>
+            <button
+              onClick={() => {
+                setNewCommunity((prev) => ({
+                  ...prev,
+                  name: searchQuery.trim(),
+                }));
+                setIsModalOpen(true);
+              }}
+              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-xs"
+            >
+              + Bu Grubu İlk Sen Öner
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {visibleItems.map((item) => {
+                const vitrinOn = isVitrinActive(item);
+                const tierClass =
+                  item.tier && TIER_STYLES[item.tier]
+                    ? TIER_STYLES[item.tier]
+                    : vitrinOn
+                    ? TIER_STYLES.vitrin
+                    : TIER_STYLES.normal;
+
+                return (
+                  <Link
+                    key={item.id}
+                    href={`/topluluk/${item.platform.toLowerCase()}/${item.slug}`}
+                    className={`glass-card rounded-2xl p-5 flex flex-col justify-between transition hover:-translate-y-0.5 ${tierClass}`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <span
+                          className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border flex items-center gap-1 ${
+                            item.color ||
+                            COLOR_MAP[item.platform] ||
+                            "text-amber-300 bg-amber-500/10 border-amber-500/30"
+                          }`}
+                        >
+                          <span>{PLATFORM_ICONS[item.platform] || "🌐"}</span>
+                          {item.platform}
+                        </span>
+                        <div className="flex items-center gap-1 flex-wrap justify-end">
+                          {isNewCommunity(item) && (
+                            <span className="text-[10px] font-bold text-sky-300 bg-sky-500/15 px-2 py-0.5 rounded-full">
+                              YENİ
+                            </span>
+                          )}
+                          {item.tier === "kurucu" && (
+                            <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full">
+                              ◆ KURUCU
+                            </span>
+                          )}
+                          {item.tier === "sponsor" && (
+                            <span className="text-[10px] font-bold text-purple-300 bg-purple-500/15 px-2 py-0.5 rounded-full">
+                              💎 SPONSOR
+                            </span>
+                          )}
+                          {vitrinOn && item.tier !== "sponsor" && (
+                            <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full">
+                              ★ VİTRİN
+                            </span>
+                          )}
+                          {item.verified && (
+                            <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                              ✓
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <h2 className="font-bold text-lg text-white mb-1">
+                        {item.name}
+                      </h2>
+                      <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
+                        {item.desc}
+                      </p>
+
+                      {item.badges?.length > 0 && (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {item.badges.map((b) => (
+                            <span
+                              key={b}
+                              className="text-[10px] px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-slate-300"
+                            >
+                              {b}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs gap-2">
+                      <span className="text-slate-400 truncate">
+                        {item.category}
+                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => handleCopyLink(e, item)}
+                          className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 text-[10px]"
+                        >
+                          {copiedId === item.id ? "✓ Kopyalandı" : "📋 Kopyala"}
+                        </button>
+                        <span className="text-amber-300 font-semibold">
+                          İncele →
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+
+            {hasMore && (
+              <div className="text-center mt-8">
+                <button
+                  onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                  className="px-6 py-3 rounded-xl bg-white/5 border border-white/15 hover:bg-white/10 text-sm font-semibold text-white transition"
+                >
+                  Daha Fazla Yükle ({filteredCommunities.length - visibleCount}{" "}
+                  kaldı)
+                </button>
+              </div>
+            )}
+          </>
         )}
 
         <AdBanner
@@ -416,36 +608,56 @@ export default function HomePage() {
           alt="COMMUNIFY Alt Reklam Banner"
         />
 
+        {/* Platformlara Göre Keşfet Izgarası */}
+        <section className="mt-12">
+          <h2 className="text-lg font-bold mb-4 text-white">
+            Platformlara Göre Keşfet
+          </h2>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            {PLATFORMS.filter((p) => p !== "Hepsi").map((p) => (
+              <button
+                key={p}
+                onClick={() => {
+                  setSelectedPlatform(p);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className="flex items-center gap-2 p-3 rounded-xl bg-white/[0.03] border border-white/10 hover:border-amber-400/40 text-xs font-medium text-slate-200 transition"
+              >
+                <span>{PLATFORM_ICONS[p] || "🌐"}</span>
+                <span>{p}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
         {/* Grubunu Vitrine Taşı */}
-        <section className="mt-14 glass-card rounded-3xl p-6 sm:p-10 border-amber-400/40 bg-gradient-to-br from-amber-500/10 via-[#0B0F1A] to-emerald-500/10 relative overflow-hidden">
+        <section className="mt-12 glass-card rounded-3xl p-6 sm:p-10 border-amber-400/40 bg-gradient-to-br from-amber-500/10 via-[#0B0F1A] to-emerald-500/10">
           <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-            <div className="space-y-3 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[11px] font-bold tracking-wider">
+            <div className="space-y-2 max-w-2xl">
+              <span className="inline-flex px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[11px] font-bold">
                 ★ SPONSORLU &amp; VİTRİN İLAN
-              </div>
+              </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
-                Grubunu veya Kanalını{" "}
-                <span className="text-amber-300">Vitrine Taşı</span>
+                Grubunu <span className="text-amber-300">Vitrine Taşı</span>
               </h2>
-              <p className="text-sm text-slate-300 leading-relaxed">
-                Topluluğunu ana sayfanın en üst sıralarında,{" "}
-                <strong className="text-amber-200">★ VİTRİN</strong> rozeti ve
-                altın çerçeveyle öne çıkararak organik üye kazanımını katla.
+              <p className="text-sm text-slate-300">
+                Kurucu, Vitrin veya Sponsor çerçeveleriyle ana sayfanın en
+                üstünde yer al.
               </p>
             </div>
-            <div className="flex flex-col sm:flex-row lg:flex-col gap-2.5 w-full lg:w-auto shrink-0">
+            <div className="flex flex-col sm:flex-row gap-2.5 w-full lg:w-auto shrink-0">
               <Link
-                href="/iletisim"
-                className="text-center px-6 py-3.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm hover:opacity-90 transition shadow-lg shadow-amber-500/20"
+                href="/reklam"
+                className="text-center px-6 py-3.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm hover:opacity-90"
               >
-                ★ Vitrin Başvurusu Yap →
+                ★ Paketleri İncele →
               </Link>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(true)}
-                className="text-center px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-slate-200 font-medium text-xs hover:bg-white/10 transition"
+                className="text-center px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-slate-200 font-medium text-xs hover:bg-white/10"
               >
-                Veya Ücretsiz Topluluk Ekle
+                Ücretsiz Ekle
               </button>
             </div>
           </div>
@@ -455,6 +667,12 @@ export default function HomePage() {
       {/* Footer */}
       <footer className="border-t border-white/10 py-8 px-4 text-center text-xs text-slate-400 space-y-2">
         <div className="flex flex-wrap justify-center gap-4">
+          <Link href="/en-iyi" className="hover:text-amber-300">
+            En İyiler
+          </Link>
+          <Link href="/reklam" className="hover:text-amber-300">
+            Reklam &amp; Vitrin
+          </Link>
           <Link href="/hakkimizda" className="hover:text-white">
             Hakkımızda
           </Link>
@@ -471,9 +689,44 @@ export default function HomePage() {
         <p>{settings.footerText || "© 2026 COMMUNIFY. Tüm hakları saklıdır."}</p>
       </footer>
 
+      {/* Sabit Alt Sponsor / Günün Tavsiyesi Barı */}
+      {showSponsorBar && (
+        <div className="fixed bottom-0 inset-x-0 z-40 bg-[#0B0F1A]/95 border-t border-amber-400/30 backdrop-blur-md px-4 py-2.5 flex items-center justify-between gap-3">
+          <p className="text-[11px] sm:text-xs text-slate-200 truncate">
+            <span className="text-amber-300 font-bold">★ Günün Tavsiyesi:</span>{" "}
+            Topluluğunu öne çıkarıp yeni üyeler kazanmak ister misin?
+          </p>
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href="/reklam"
+              className="px-3 py-1 rounded-lg bg-amber-400 text-slate-950 font-bold text-[11px]"
+            >
+              İncele
+            </Link>
+            <button
+              onClick={() => setShowSponsorBar(false)}
+              className="text-slate-400 hover:text-white text-sm px-1"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Yukarı Çık Butonu */}
+      {showScrollTop && (
+        <button
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          className="fixed bottom-16 right-4 z-40 w-10 h-10 rounded-full bg-amber-400 text-slate-950 font-black shadow-lg flex items-center justify-center hover:opacity-90"
+          aria-label="Yukarı çık"
+        >
+          ↑
+        </button>
+      )}
+
       {/* Topluluk Ekle Modalı */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <form
             onSubmit={handleAddSubmit}
             className="glass-card w-full max-w-md rounded-3xl p-6 space-y-4 bg-[#0B0F1A]"
@@ -525,10 +778,31 @@ export default function HomePage() {
               onChange={(e) =>
                 setNewCommunity({ ...newCommunity, link: e.target.value })
               }
-              placeholder="Davet Linki (https://...) *"
+              placeholder="Davet Linki (t.me, discord.gg vb.) *"
               required
               className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2.5 text-sm text-white"
             />
+            <div className="space-y-1.5">
+              <span className="text-[11px] text-slate-400">
+                Grup Kuralları / Özellikleri (en fazla 3):
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {RULE_BADGES.map((b) => (
+                  <button
+                    key={b}
+                    type="button"
+                    onClick={() => toggleNewBadge(b)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] border ${
+                      newCommunity.badges.includes(b)
+                        ? "bg-amber-400 text-slate-950 border-amber-300 font-bold"
+                        : "bg-white/5 text-slate-300 border-white/10"
+                    }`}
+                  >
+                    {b}
+                  </button>
+                ))}
+              </div>
+            </div>
             <input
               value={newCommunity.tags}
               onChange={(e) =>
@@ -538,7 +812,7 @@ export default function HomePage() {
               className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2.5 text-sm text-white"
             />
             <textarea
-              rows={3}
+              rows={2}
               value={newCommunity.desc}
               onChange={(e) =>
                 setNewCommunity({ ...newCommunity, desc: e.target.value })
