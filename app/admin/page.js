@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { PLATFORMS } from "../../data/communities";
 import {
+  FIREBASE_CONFIG,
   DEFAULT_SITE_SETTINGS,
   fetchFirebaseCommunities,
   fetchSiteSettings,
@@ -15,6 +16,8 @@ import {
 } from "../../lib/firebase";
 import { isVitrinActive, TIER_STYLES } from "../../lib/helpers";
 import PlatformIcon from "../components/PlatformIcon";
+
+const DB_URL = FIREBASE_CONFIG.databaseURL.replace(/\/+$/, "");
 
 function makeSlug(text = "") {
   return text
@@ -36,15 +39,18 @@ export default function AdminPage() {
   const [authError, setAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
 
-  const [tab, setTab] = useState("communities"); // "communities" | "add" | "settings"
+  const [tab, setTab] = useState("communities"); // "communities" | "add" | "settings" | "logs" | "analytics"
   const [communities, setCommunities] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SITE_SETTINGS);
+  const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
 
-  // Filtreler
-  const [filterStatus, setFilterStatus] = useState("all"); // "all" | "pending" | "approved" | "vitrin"
+  // Filtreler & Toplu Seçim
+  const [filterStatus, setFilterStatus] = useState("all");
+  const [filterPlatform, setFilterPlatform] = useState("Hepsi");
   const [search, setSearch] = useState("");
+  const [selectedIds, setSelectedIds] = useState([]);
 
   // Düzenleme Modalı
   const [editing, setEditing] = useState(null);
@@ -81,6 +87,30 @@ export default function AdminPage() {
     }
   }, [adminUser]);
 
+  async function loadLogs(idToken) {
+    try {
+      const auth = idToken ? `?auth=${idToken}` : "";
+      const [res1, res2] = await Promise.all([
+        fetch(`${DB_URL}/logs.json${auth}`, { cache: "no-store" }),
+        fetch(`${DB_URL}/user_logs.json${auth}`, { cache: "no-store" }),
+      ]);
+      const d1 = res1.ok ? await res1.json() : null;
+      const d2 = res2.ok ? await res2.json() : null;
+      const merged = [
+        ...(d1 ? Object.entries(d1).map(([k, v]) => ({ _k: k, ...v })) : []),
+        ...(d2 ? Object.entries(d2).map(([k, v]) => ({ _k: k, ...v })) : []),
+      ];
+      merged.sort((a, b) =>
+        String(b.isoTime || b.date || "").localeCompare(
+          String(a.isoTime || a.date || "")
+        )
+      );
+      setLogs(merged);
+    } catch {
+      setLogs([]);
+    }
+  }
+
   async function loadAll() {
     setLoading(true);
     try {
@@ -90,6 +120,7 @@ export default function AdminPage() {
       ]);
       setCommunities(list);
       setSettings({ ...DEFAULT_SITE_SETTINGS, ...site });
+      await loadLogs(adminUser?.idToken);
     } catch (err) {
       notify("Veri çekme hatası: " + (err?.message || "Bilinmeyen hata"));
     }
@@ -106,27 +137,17 @@ export default function AdminPage() {
     setAuthError("");
     setAuthLoading(true);
     try {
-      const cleanEmail = email.trim().toLowerCase();
-      const cleanPass = password.trim();
-      const res = await signInUser(cleanEmail, cleanPass);
-
+      const res = await signInUser(email.trim().toLowerCase(), password.trim());
       if (!res || !res.ok) {
-        const detail =
-          res?.error ||
-          JSON.stringify(res) ||
-          "Firebase Auth boş yanıt döndürdü.";
-        setAuthError(`Giriş başarısız → ${detail}`);
+        setAuthError(res?.error || "Giriş başarısız.");
         setAuthLoading(false);
         return;
       }
-
       const u = { email: res.email, uid: res.uid, idToken: res.idToken };
       setAdminUser(u);
       localStorage.setItem("communify_admin", JSON.stringify(u));
     } catch (err) {
-      setAuthError(
-        `Bağlantı / Kod hatası → ${err?.message || "Bilinmeyen hata"}`
-      );
+      setAuthError("Bağlantı hatası: " + (err?.message || "Bilinmeyen hata"));
     }
     setAuthLoading(false);
   };
@@ -136,33 +157,98 @@ export default function AdminPage() {
     localStorage.removeItem("communify_admin");
   };
 
+  // Güncelleme (_fbKey || id kullanarak)
   const handleQuickUpdate = async (item, patch, label = "Güncellendi") => {
-    const updated = { ...item, ...patch };
-    const ok = await updateFirebaseCommunity(
-      item.id,
-      patch,
-      adminUser?.idToken
-    );
-    if (ok !== false) {
+    const key = item._fbKey || item.id;
+    const ok = await updateFirebaseCommunity(key, patch, adminUser?.idToken);
+    if (ok) {
       setCommunities((prev) =>
-        prev.map((c) => (c.id === item.id ? updated : c))
+        prev.map((c) =>
+          (c._fbKey || c.id) === key ? { ...c, ...patch } : c
+        )
       );
       notify(`✓ ${label}`);
     } else {
-      alert("Güncelleme başarısız oldu (yetki veya bağlantı hatası).");
+      alert(
+        "Güncelleme başarısız oldu. Firebase Realtime Database kurallarını (Rules) kontrol et."
+      );
     }
   };
 
+  // Silme (_fbKey || id kullanarak)
   const handleDelete = async (item) => {
     if (!confirm(`"${item.name}" topluluğunu silmek istediğine emin misin?`))
       return;
-    const ok = await deleteFirebaseCommunity(item.id, adminUser?.idToken);
-    if (ok !== false) {
-      setCommunities((prev) => prev.filter((c) => c.id !== item.id));
+    const key = item._fbKey || item.id;
+    const ok = await deleteFirebaseCommunity(key, adminUser?.idToken);
+    if (ok) {
+      setCommunities((prev) =>
+        prev.filter((c) => (c._fbKey || c.id) !== key)
+      );
+      setSelectedIds((prev) => prev.filter((id) => id !== key));
       notify("Silindi.");
     } else {
-      alert("Silme işlemi başarısız oldu.");
+      alert(
+        "Silme işlemi başarısız oldu. Firebase Realtime Database kurallarını kontrol et."
+      );
     }
+  };
+
+  // Toplu İşlemler
+  const toggleSelect = (key) => {
+    setSelectedIds((prev) =>
+      prev.includes(key) ? prev.filter((x) => x !== key) : [...prev, key]
+    );
+  };
+
+  const handleBulkAction = async (action) => {
+    if (selectedIds.length === 0) return;
+    if (
+      action === "delete" &&
+      !confirm(`${selectedIds.length} topluluk silinecek. Emin misin?`)
+    ) {
+      return;
+    }
+
+    for (const key of selectedIds) {
+      if (action === "approve") {
+        await updateFirebaseCommunity(
+          key,
+          { approved: true },
+          adminUser?.idToken
+        );
+      } else if (action === "verify") {
+        await updateFirebaseCommunity(
+          key,
+          { verified: true },
+          adminUser?.idToken
+        );
+      } else if (action === "delete") {
+        await deleteFirebaseCommunity(key, adminUser?.idToken);
+      }
+    }
+
+    if (action === "approve") {
+      setCommunities((prev) =>
+        prev.map((c) =>
+          selectedIds.includes(c._fbKey || c.id) ? { ...c, approved: true } : c
+        )
+      );
+      notify(`${selectedIds.length} topluluk onaylandı.`);
+    } else if (action === "verify") {
+      setCommunities((prev) =>
+        prev.map((c) =>
+          selectedIds.includes(c._fbKey || c.id) ? { ...c, verified: true } : c
+        )
+      );
+      notify(`${selectedIds.length} topluluk doğrulandı.`);
+    } else if (action === "delete") {
+      setCommunities((prev) =>
+        prev.filter((c) => !selectedIds.includes(c._fbKey || c.id))
+      );
+      notify(`${selectedIds.length} topluluk silindi.`);
+    }
+    setSelectedIds([]);
   };
 
   const handleSaveEdit = async (e) => {
@@ -220,9 +306,9 @@ export default function AdminPage() {
       tags: [`#${newItem.category || "Genel"}`],
       badges: [],
     };
-    const ok = await addFirebaseCommunity(payload);
+    const ok = await addFirebaseCommunity(payload, adminUser?.idToken);
     if (ok) {
-      setCommunities((prev) => [payload, ...prev]);
+      setCommunities((prev) => [{ ...payload, _fbKey: String(payload.id) }, ...prev]);
       setNewItem({
         name: "",
         platform: "Telegram",
@@ -243,7 +329,7 @@ export default function AdminPage() {
   const handleSaveSettings = async (e) => {
     e.preventDefault();
     const ok = await saveSiteSettings(settings, adminUser?.idToken);
-    if (ok !== false) {
+    if (ok) {
       notify("✓ Site ve banner ayarları kaydedildi!");
     } else {
       alert("Ayarlar kaydedilemedi.");
@@ -306,6 +392,8 @@ export default function AdminPage() {
       if (filterStatus === "pending" && item.approved !== false) return false;
       if (filterStatus === "approved" && item.approved === false) return false;
       if (filterStatus === "vitrin" && !isVitrinActive(item)) return false;
+      if (filterPlatform !== "Hepsi" && item.platform !== filterPlatform)
+        return false;
       if (search.trim()) {
         const q = search.toLowerCase();
         return (
@@ -318,6 +406,11 @@ export default function AdminPage() {
       return true;
     })
     .sort((a, b) => (b.id || 0) - (a.id || 0));
+
+  const platformStats = PLATFORMS.filter((p) => p !== "Hepsi").map((p) => ({
+    name: p,
+    count: communities.filter((c) => c.platform === p).length,
+  }));
 
   return (
     <div className="min-h-screen bg-[#07090F] text-white p-4 sm:p-6 pb-16">
@@ -384,9 +477,11 @@ export default function AdminPage() {
         {/* Sekmeler */}
         <div className="flex gap-2 overflow-x-auto pb-1">
           {[
-            { id: "communities", label: "Topluluk Yönetimi" },
-            { id: "add", label: "+ Yeni Topluluk Ekle" },
-            { id: "settings", label: "Site & Banner Ayarları" },
+            { id: "communities", label: "Topluluklar" },
+            { id: "add", label: "+ Yeni Ekle" },
+            { id: "settings", label: "Site & Banner" },
+            { id: "logs", label: `Loglar (${logs.length})` },
+            { id: "analytics", label: "Analitik" },
           ].map((t) => (
             <button
               key={t.id}
@@ -402,7 +497,7 @@ export default function AdminPage() {
           ))}
         </div>
 
-        {/* SEKME 1: TOPLULUKLAR */}
+        {/* SEKME 1: TOPLULUKLAR & TOPLU İŞLEMLER */}
         {tab === "communities" && (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row gap-2">
@@ -413,6 +508,17 @@ export default function AdminPage() {
                 className="flex-1 rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
               />
               <select
+                value={filterPlatform}
+                onChange={(e) => setFilterPlatform(e.target.value)}
+                className="rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
+              >
+                {PLATFORMS.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+              <select
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
                 className="rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
@@ -420,9 +526,43 @@ export default function AdminPage() {
                 <option value="all">Tümü ({communities.length})</option>
                 <option value="pending">Onay Bekleyen ({pendingCount})</option>
                 <option value="approved">Yayında ({approvedCount})</option>
-                <option value="vitrin">Çerçeveli / Vitrin ({vitrinCount})</option>
+                <option value="vitrin">Çerçeveli ({vitrinCount})</option>
               </select>
             </div>
+
+            {selectedIds.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-amber-500/15 border border-amber-400/40 text-xs">
+                <span className="font-bold text-amber-300">
+                  {selectedIds.length} öğe seçildi
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => handleBulkAction("approve")}
+                    className="px-3 py-1 rounded-lg bg-emerald-400 text-slate-950 font-bold"
+                  >
+                    Toplu Onayla
+                  </button>
+                  <button
+                    onClick={() => handleBulkAction("verify")}
+                    className="px-3 py-1 rounded-lg bg-sky-400 text-slate-950 font-bold"
+                  >
+                    Toplu Doğrula
+                  </button>
+                  <button
+                    onClick={() => handleBulkAction("delete")}
+                    className="px-3 py-1 rounded-lg bg-rose-500 text-white font-bold"
+                  >
+                    Toplu Sil
+                  </button>
+                  <button
+                    onClick={() => setSelectedIds([])}
+                    className="px-2 py-1 text-slate-300"
+                  >
+                    İptal
+                  </button>
+                </div>
+              </div>
+            )}
 
             {loading ? (
               <p className="text-xs text-slate-400">Yükleniyor...</p>
@@ -431,6 +571,7 @@ export default function AdminPage() {
             ) : (
               <div className="space-y-3">
                 {filtered.map((item) => {
+                  const key = item._fbKey || item.id;
                   const activeTier =
                     item.tier === "sponsor" ||
                     item.tier === "kurucu" ||
@@ -442,42 +583,50 @@ export default function AdminPage() {
 
                   return (
                     <div
-                      key={item.id}
+                      key={key}
                       className={`rounded-2xl p-4 bg-[#0B0F1A] space-y-3 ${
                         TIER_STYLES[activeTier] || "border border-white/10"
                       }`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <PlatformIcon
-                              platform={item.platform}
-                              className="w-4 h-4"
-                            />
-                            <span className="font-bold text-sm">
-                              {item.name}
-                            </span>
-                            <span
-                              className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                                item.approved === false
-                                  ? "bg-amber-500/20 text-amber-300"
-                                  : "bg-emerald-500/20 text-emerald-300"
-                              }`}
-                            >
-                              {item.approved === false
-                                ? "ONAY BEKLİYOR"
-                                : "YAYINDA"}
-                            </span>
-                            {item.verified && (
-                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300">
-                                ✓ DOĞRULANMIŞ
+                        <div className="flex items-start gap-2.5">
+                          <input
+                            type="checkbox"
+                            className="mt-1"
+                            checked={selectedIds.includes(key)}
+                            onChange={() => toggleSelect(key)}
+                          />
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <PlatformIcon
+                                platform={item.platform}
+                                className="w-4 h-4"
+                              />
+                              <span className="font-bold text-sm">
+                                {item.name}
                               </span>
-                            )}
+                              <span
+                                className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                                  item.approved === false
+                                    ? "bg-amber-500/20 text-amber-300"
+                                    : "bg-emerald-500/20 text-emerald-300"
+                                }`}
+                              >
+                                {item.approved === false
+                                  ? "ONAY BEKLİYOR"
+                                  : "YAYINDA"}
+                              </span>
+                              {item.verified && (
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300">
+                                  ✓ DOĞRULANMIŞ
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-400">
+                              {item.platform} • {item.category} • Ekleyen:{" "}
+                              {item.ownerEmail || "-"}
+                            </p>
                           </div>
-                          <p className="text-[11px] text-slate-400">
-                            {item.platform} • {item.category} • Ekleyen:{" "}
-                            {item.ownerEmail || "-"}
-                          </p>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -632,7 +781,7 @@ export default function AdminPage() {
               </div>
               <div>
                 <label className="text-[10px] text-slate-400">
-                  Vitrin Bitiş Tarihi (opsiyonel)
+                  Vitrin Bitiş Tarihi
                 </label>
                 <input
                   type="date"
@@ -669,8 +818,7 @@ export default function AdminPage() {
             onSubmit={handleSaveSettings}
             className="max-w-2xl rounded-3xl p-6 bg-[#0B0F1A] border border-white/10 space-y-4"
           >
-            <h2 className="text-lg font-bold">Site &amp; Reklam Banner Ayarları</h2>
-
+            <h2 className="text-lg font-bold">Site, Hero &amp; Banner Ayarları</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-[10px] text-slate-400">Marka Adı</label>
@@ -693,7 +841,16 @@ export default function AdminPage() {
                 />
               </div>
             </div>
-
+            <div>
+              <label className="text-[10px] text-slate-400">Hero Başlık</label>
+              <input
+                value={settings.heroTitle || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, heroTitle: e.target.value })
+                }
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
+              />
+            </div>
             <div className="p-3 rounded-2xl bg-white/5 space-y-2">
               <label className="flex items-center gap-2 text-xs font-bold text-amber-300">
                 <input
@@ -725,7 +882,6 @@ export default function AdminPage() {
                 className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
               />
             </div>
-
             <div className="p-3 rounded-2xl bg-white/5 space-y-2">
               <label className="flex items-center gap-2 text-xs font-bold text-purple-300">
                 <input
@@ -757,7 +913,6 @@ export default function AdminPage() {
                 className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
               />
             </div>
-
             <div className="p-3 rounded-2xl bg-white/5 space-y-2">
               <label className="flex items-center gap-2 text-xs font-bold text-purple-300">
                 <input
@@ -789,7 +944,6 @@ export default function AdminPage() {
                 className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
               />
             </div>
-
             <div>
               <label className="text-[10px] text-slate-400">Footer Metni</label>
               <input
@@ -800,7 +954,6 @@ export default function AdminPage() {
                 className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
               />
             </div>
-
             <button
               type="submit"
               className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm"
@@ -808,6 +961,53 @@ export default function AdminPage() {
               Ayarları Kaydet
             </button>
           </form>
+        )}
+
+        {/* SEKME 4: LOGLAR */}
+        {tab === "logs" && (
+          <div className="space-y-3">
+            {logs.length === 0 ? (
+              <p className="text-xs text-slate-400">Henüz kayıt logu yok.</p>
+            ) : (
+              logs.map((l, i) => (
+                <div
+                  key={l._k || i}
+                  className="rounded-2xl p-3 bg-[#0B0F1A] border border-white/10 text-[11px] space-y-1"
+                >
+                  <div className="flex justify-between font-bold text-amber-300">
+                    <span>{l.action || "ISLEM"}</span>
+                    <span>
+                      {l.date || ""} {l.time || ""}
+                    </span>
+                  </div>
+                  <div className="text-slate-300">
+                    {l.email || "-"} {l.fullName ? `(${l.fullName})` : ""}
+                  </div>
+                  <div className="text-slate-500 break-all">
+                    IP: {l.ip || "-"} • Cihaz: {l.device || "-"}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* SEKME 5: ANALİTİK */}
+        {tab === "analytics" && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {platformStats.map((s) => (
+              <div
+                key={s.name}
+                className="rounded-2xl p-4 bg-[#0B0F1A] border border-white/10 flex flex-col items-center gap-1.5"
+              >
+                <PlatformIcon platform={s.name} className="w-5 h-5" />
+                <span className="text-xs text-slate-300">{s.name}</span>
+                <span className="text-xl font-black text-amber-300">
+                  {s.count}
+                </span>
+              </div>
+            ))}
+          </div>
         )}
       </div>
 
