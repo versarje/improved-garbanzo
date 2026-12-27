@@ -119,7 +119,7 @@ export default function HomePage() {
         fetchSiteSettings(),
       ]);
       setCommunities(fbItems);
-      setSettings(siteData);
+      setSettings({ ...DEFAULT_SITE_SETTINGS, ...(siteData || {}) });
       setLoading(false);
     }
     loadData();
@@ -377,7 +377,7 @@ export default function HomePage() {
         : `https://${newCommunity.link.trim()}`,
     };
 
-    const ok = await addFirebaseCommunity(payload);
+    const ok = await addFirebaseCommunity(payload, currentUser.idToken);
     if (ok) {
       setCommunities((prev) => [payload, ...prev]);
       sendTelegramAlert(
@@ -653,7 +653,7 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Kartlar / Skeleton Loading / Boş Arama */}
+        {/* Kartlar */}
         {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -701,24 +701,24 @@ export default function HomePage() {
 
                 return (
                   <Link
-                    key={item.id}
+                    key={item._fbKey || item.id}
                     href={`/topluluk/${item.platform.toLowerCase()}/${item.slug}`}
                     className={`relative glass-card rounded-2xl p-5 pt-7 flex flex-col justify-between transition hover:-translate-y-0.5 ${tierClass}`}
                   >
-                    {/* Çerçeve Üst Başlık Rozeti */}
+                    {/* Çerçeve Üst Başlık Rozeti (Admin Panelinden Yönetilir) */}
                     {activeTier === "sponsor" && (
                       <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full text-[9px] font-black tracking-wider bg-gradient-to-r from-purple-400 to-fuchsia-400 text-slate-950 border border-purple-200 shadow-[0_0_12px_rgba(192,132,252,0.65)] whitespace-nowrap z-10">
-                        SPONSOR • MOR ÇERÇEVE
+                        {settings.labelSponsor || "SPONSOR • MOR ÇERÇEVE"}
                       </span>
                     )}
                     {activeTier === "kurucu" && (
                       <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full text-[9px] font-black tracking-wider bg-emerald-400 text-slate-950 border border-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.55)] whitespace-nowrap z-10">
-                        KURUCU • ZÜMRÜT ÇERÇEVE
+                        {settings.labelKurucu || "KURUCU • ZÜMRÜT ÇERÇEVE"}
                       </span>
                     )}
                     {activeTier === "vitrin" && (
                       <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full text-[9px] font-black tracking-wider bg-amber-400 text-slate-950 border border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.55)] whitespace-nowrap z-10">
-                        VİTRİN • ALTIN ÇERÇEVE
+                        {settings.labelVitrin || "VİTRİN • ALTIN ÇERÇEVE"}
                       </span>
                     )}
 
@@ -816,7 +816,7 @@ export default function HomePage() {
           alt="COMMUNIFY Alt Reklam Banner"
         />
 
-        {/* Platformlara Göre Keşfet Izgarası (Gerçek SVG İkonlar) */}
+        {/* Platformlara Göre Keşfet Izgarası */}
         <section className="mt-12">
           <h2 className="text-lg font-bold mb-4 text-white">
             Platformlara Göre Keşfet
@@ -838,38 +838,40 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Grubunu Vitrine Taşı */}
-        <section className="relative mt-14 rounded-3xl p-6 pt-9 sm:p-10 border-2 border-amber-400 shadow-[0_0_28px_rgba(251,191,36,0.28)] bg-gradient-to-br from-amber-500/10 via-[#0B0F1A] to-emerald-500/10">
-          <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full text-[10px] font-black tracking-wider bg-amber-400 text-slate-950 border border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.55)] whitespace-nowrap">
-            ★ SPONSORLU &amp; VİTRİN İLAN ALANI
-          </span>
-          <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-2xl">
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
-                Grubunu <span className="text-amber-300">Vitrine Taşı</span>
-              </h2>
-              <p className="text-sm text-slate-300">
-                Kurucu, Vitrin veya Sponsor çerçeveleriyle ana sayfanın en
-                üstünde yer al.
-              </p>
+        {/* Grubunu Vitrine Taşı (Admin Panelinden Yönetilir) */}
+        {settings.promoActive !== false && (
+          <section className="relative mt-14 rounded-3xl p-6 pt-9 sm:p-10 border-2 border-amber-400 shadow-[0_0_28px_rgba(251,191,36,0.28)] bg-gradient-to-br from-amber-500/10 via-[#0B0F1A] to-emerald-500/10">
+            <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full text-[10px] font-black tracking-wider bg-amber-400 text-slate-950 border border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.55)] whitespace-nowrap">
+              {settings.promoBadge || "★ SPONSORLU & VİTRİN İLAN ALANI"}
+            </span>
+            <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+              <div className="space-y-2 max-w-2xl">
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
+                  {settings.promoTitle || "Grubunu Vitrine Taşı"}
+                </h2>
+                <p className="text-sm text-slate-300">
+                  {settings.promoDesc ||
+                    "Kurucu, Vitrin veya Sponsor çerçeveleriyle ana sayfanın en üstünde yer al."}
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2.5 w-full lg:w-auto shrink-0">
+                <Link
+                  href="/reklam"
+                  className="text-center px-6 py-3.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm hover:opacity-90"
+                >
+                  {settings.promoBtnText || "★ Paketleri İncele →"}
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => openAddCommunity()}
+                  className="text-center px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-slate-200 font-medium text-xs hover:bg-white/10"
+                >
+                  Ücretsiz Ekle
+                </button>
+              </div>
             </div>
-            <div className="flex flex-col sm:flex-row gap-2.5 w-full lg:w-auto shrink-0">
-              <Link
-                href="/reklam"
-                className="text-center px-6 py-3.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm hover:opacity-90"
-              >
-                ★ Paketleri İncele →
-              </Link>
-              <button
-                type="button"
-                onClick={() => openAddCommunity()}
-                className="text-center px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-slate-200 font-medium text-xs hover:bg-white/10"
-              >
-                Ücretsiz Ekle
-              </button>
-            </div>
-          </div>
-        </section>
+          </section>
+        )}
       </main>
 
       {/* Footer */}
@@ -897,21 +899,22 @@ export default function HomePage() {
         <p>{settings.footerText || "© 2026 COMMUNIFY. Tüm hakları saklıdır."}</p>
       </footer>
 
-      {/* Sabit Alt Sponsor / Günün Tavsiyesi Barı */}
-      {showSponsorBar && (
+      {/* Sabit Alt Sponsor / Günün Tavsiyesi Barı (Admin Panelinden Yönetilir) */}
+      {showSponsorBar && settings.sponsorBarActive !== false && (
         <div className="fixed bottom-0 inset-x-0 z-40 bg-[#0B0F1A]/95 border-t-2 border-emerald-400 shadow-[0_-4px_20px_rgba(52,211,153,0.25)] backdrop-blur-md px-4 py-2.5 flex items-center justify-between gap-3">
           <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full text-[9px] font-black tracking-wider bg-emerald-400 text-slate-950 border border-emerald-300 shadow-[0_0_10px_rgba(52,211,153,0.5)] whitespace-nowrap">
-            ◆ GÜNÜN TAVSİYESİ
+            {settings.sponsorBarBadge || "◆ GÜNÜN TAVSİYESİ"}
           </span>
           <p className="text-[11px] sm:text-xs text-slate-200 truncate">
-            Topluluğunu öne çıkarıp yeni üyeler kazanmak ister misin?
+            {settings.sponsorBarText ||
+              "Topluluğunu öne çıkarıp yeni üyeler kazanmak ister misin?"}
           </p>
           <div className="flex items-center gap-2 shrink-0">
             <Link
-              href="/reklam"
+              href={settings.sponsorBarLink || "/reklam"}
               className="px-3 py-1 rounded-lg bg-emerald-400 text-slate-950 font-bold text-[11px]"
             >
-              İncele
+              {settings.sponsorBarBtn || "İncele"}
             </Link>
             <button
               onClick={() => setShowSponsorBar(false)}
