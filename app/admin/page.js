@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { PLATFORMS } from "../../data/communities";
+import { COMMUNITIES, PLATFORMS } from "../../data/communities";
 import {
   DEFAULT_SITE_SETTINGS,
   fetchFirebaseCommunities,
@@ -242,6 +242,26 @@ export default function AdminPage() {
     }
   };
 
+  const handleImportStatic = async () => {
+    if (
+      !confirm(
+        `data/communities.js içindeki ${COMMUNITIES.length} topluluğu Firebase'e aktarmak istiyor musun? (Aynı ID'ye sahip olanlar zaten varsa üzerine yazılır.)`
+      )
+    ) {
+      return;
+    }
+
+    setLoading(true);
+    let count = 0;
+    for (const item of COMMUNITIES) {
+      const payload = { ...item, approved: true };
+      const ok = await addFirebaseCommunityAuth(payload, idToken);
+      if (ok) count++;
+    }
+    await loadAll(idToken);
+    showToast(`${count} topluluk Firebase'e aktarıldı!`);
+  };
+
   const filteredItems = items.filter((item) => {
     const q = search.toLowerCase();
     return (
@@ -309,6 +329,12 @@ export default function AdminPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={handleImportStatic}
+              className="px-3.5 py-2 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs hover:bg-sky-500/25"
+            >
+              ↓ 18 İlanı Aktar
+            </button>
             <button
               onClick={handleNewStart}
               className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-xs"
