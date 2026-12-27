@@ -17,8 +17,6 @@ import {
 } from "../../lib/firebase";
 
 
-const ADMIN_PIN = "1234"; // Kendine göre değiştir
-
 const COLOR_MAP = {
   WhatsApp: "text-emerald-400 bg-emerald-500/10 border-emerald-500/30",
   Telegram: "text-sky-400 bg-sky-500/10 border-sky-500/30",
@@ -46,12 +44,16 @@ function makeSlug(text) {
 }
 
 export default function AdminPage() {
-  const [pin, setPin] = useState("");
+    const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [idToken, setIdToken] = useState("");
+  const [loginError, setLoginError] = useState("");
+
   const [authorized, setAuthorized] = useState(false);
   const [activeTab, setActiveTab] = useState("communities");
   const [items, setItems] = useState([]);
   const [reports, setReports] = useState([]);
-  const [settings, setSettings] = useState(DEFAULT_SITE_SETTINGS);
+  const [settings, setSettings] = useState(DEFAULT_SITE_SETTINS);
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [search, setSearch] = useState("");
