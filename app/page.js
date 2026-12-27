@@ -61,24 +61,6 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Duyuru Bandı (Admin'den Açılıp Kapatılır) */}
-      {settings.announcementActive && settings.announcementText && (
-        <div className="bg-gradient-to-r from-amber-500/20 via-amber-400/25 to-emerald-500/20 border-b border-amber-400/30 py-2 px-4 text-center text-xs text-amber-200 font-medium">
-          {settings.announcementLink ? (
-            <a
-              href={settings.announcementLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:underline"
-            >
-              📢 {settings.announcementText} →
-            </a>
-          ) : (
-            <span>📢 {settings.announcementText}</span>
-          )}
-        </div>
-      )}
-
       {/* Üst Menü */}
       <header className="sticky top-0 z-50 border-b border-white/10 bg-[#07090F]/85 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
@@ -118,7 +100,7 @@ export default function HomePage() {
       </header>
 
       {/* Hero Bölümü */}
-      <section className="max-w-7xl mx-auto px-4 pt-14 pb-10 text-center w-full">
+      <section className="max-w-7xl mx-auto px-4 pt-14 pb-8 text-center w-full">
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 text-xs font-medium mb-6">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
           {settings.badgeText}
@@ -198,8 +180,34 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* SİTENİN ORTASINDA DİKKAT ÇEKEN DUYURU BANDI */}
+      {settings.announcementActive && settings.announcementText && (
+        <section className="max-w-7xl mx-auto px-4 w-full mb-4">
+          <div className="rounded-2xl border border-amber-400/40 bg-gradient-to-r from-amber-500/20 via-amber-400/15 to-emerald-500/20 px-5 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-lg shadow-amber-500/10">
+            <div className="flex items-center gap-3 text-center sm:text-left">
+              <span className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-extrabold text-[11px] tracking-wider uppercase shrink-0">
+                DUYURU
+              </span>
+              <p className="text-sm sm:text-base font-semibold text-amber-100">
+                {settings.announcementText}
+              </p>
+            </div>
+            {settings.announcementLink && (
+              <a
+                href={settings.announcementLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="shrink-0 px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold hover:bg-amber-300 transition"
+              >
+                İncele →
+              </a>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Topluluk Kartları */}
-      <main id="kesfet" className="max-w-7xl mx-auto px-4 py-10 w-full flex-1">
+      <main id="kesfet" className="max-w-7xl mx-auto px-4 py-8 w-full flex-1">
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-lg sm:text-xl font-bold text-white">
             Öne Çıkan Topluluklar{" "}
@@ -225,7 +233,9 @@ export default function HomePage() {
                 <article
                   key={item.id}
                   className={`glass-card rounded-2xl p-5 flex flex-col justify-between gap-4 ${
-                    item.featured ? "border-amber-400/50" : ""
+                    item.featured
+                      ? "border-amber-400/60 ring-1 ring-amber-400/30 shadow-lg shadow-amber-500/10"
+                      : ""
                   }`}
                 >
                   <div>
@@ -237,8 +247,8 @@ export default function HomePage() {
                       </span>
                       <div className="flex items-center gap-1.5">
                         {item.featured && (
-                          <span className="text-[10px] text-amber-300 font-semibold">
-                            ★
+                          <span className="text-[10px] font-extrabold tracking-wide text-slate-950 bg-gradient-to-r from-amber-300 to-amber-500 px-2 py-0.5 rounded-full">
+                            ★ VİTRİN
                           </span>
                         )}
                         {item.verified ? (
