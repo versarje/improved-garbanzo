@@ -304,6 +304,53 @@ export default function HomePage() {
             })}
           </div>
         )}
+        {/* Grubunu Vitrine Taşı / Sponsorluk Bölümü */}
+        <section className="mt-14 glass-card rounded-3xl p-6 sm:p-10 border-amber-400/40 bg-gradient-to-br from-amber-500/10 via-[#0B0F1A] to-emerald-500/10 relative overflow-hidden">
+          <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+            <div className="space-y-3 max-w-2xl">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[11px] font-bold tracking-wider">
+                ★ SPONSORLU &amp; VİTRİN İLAN
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
+                Grubunu veya Kanalını{" "}
+                <span className="text-amber-300">Vitrine Taşı</span>
+              </h2>
+              <p className="text-sm text-slate-300 leading-relaxed">
+                Topluluğunu ana sayfanın en üst sıralarında,{" "}
+                <strong className="text-amber-200">★ VİTRİN</strong> rozeti ve
+                altın çerçeveyle öne çıkararak organik üye kazanımını katla.
+              </p>
+              <div className="flex flex-wrap gap-3 pt-1 text-xs text-slate-300">
+                <span className="px-3 py-1 rounded-lg bg-white/5 border border-white/10">
+                  ✓ En Üstte Sabit Gösterim
+                </span>
+                <span className="px-3 py-1 rounded-lg bg-white/5 border border-white/10">
+                  ✓ Altın ★ VİTRİN Rozeti
+                </span>
+                <span className="px-3 py-1 rounded-lg bg-white/5 border border-white/10">
+                  ✓ Platform Sayfalarında Öncelik
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row lg:flex-col gap-2.5 w-full lg:w-auto shrink-0">
+              <Link
+                href="/iletisim"
+                className="text-center px-6 py-3.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm hover:opacity-90 transition shadow-lg shadow-amber-500/20"
+              >
+                ★ Vitrin Başvurusu Yap →
+              </Link>
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(true)}
+                className="text-center px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-slate-200 font-medium text-xs hover:bg-white/10 transition"
+              >
+                Veya Ücretsiz Topluluk Ekle
+              </button>
+            </div>
+          </div>
+        </section>
+
       </main>
 
       <AddCommunityModal
