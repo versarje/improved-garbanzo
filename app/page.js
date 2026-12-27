@@ -15,7 +15,6 @@ import {
 } from "../lib/firebase";
 import {
   RULE_BADGES,
-  TIER_STYLES,
   isLinkSafe,
   isNewCommunity,
   isVitrinActive,
@@ -58,32 +57,60 @@ function calculateAge(birthDateStr) {
   return age;
 }
 
+const TIER_RANK = {
+  sponsor: 0,
+  kurucu: 1,
+  vitrin: 2,
+  normal: 3,
+};
+
+const TIER_FRAME_MAP = {
+  sponsor:
+    "relative rounded-2xl p-5 pt-7 flex flex-col justify-between transition hover:-translate-y-0.5 bg-[#0B0F1A] border-2 border-purple-400 shadow-[0_0_30px_rgba(192,132,252,0.55)]",
+  kurucu:
+    "relative rounded-2xl p-5 pt-7 flex flex-col justify-between transition hover:-translate-y-0.5 bg-[#0B0F1A] border-2 border-emerald-400 shadow-[0_0_26px_rgba(52,211,153,0.45)]",
+  vitrin:
+    "relative rounded-2xl p-5 pt-7 flex flex-col justify-between transition hover:-translate-y-0.5 bg-[#0B0F1A] border-2 border-amber-400 shadow-[0_0_26px_rgba(251,191,36,0.45)]",
+  normal:
+    "relative glass-card rounded-2xl p-5 pt-7 flex flex-col justify-between transition hover:-translate-y-0.5 border border-white/10",
+};
+
 function resolveCardTier(item = {}) {
-  const raw = String(item?.tier || item?.frame || item?.package || "")
+  const expired =
+    item?.vitrinUntil && new Date(item.vitrinUntil).getTime() <= Date.now();
+  if (expired) return "normal";
+
+  const raw = String(
+    item?.tier || item?.package || item?.frame || item?.plan || item?.paket || ""
+  )
     .trim()
     .toLowerCase();
 
-  if (raw === "sponsor" || raw === "mor" || raw === "purple") return "sponsor";
   if (
-    raw === "kurucu" ||
-    raw === "elmas" ||
-    raw === "diamond" ||
-    raw === "zumrut" ||
-    raw === "zümrüt" ||
-    raw === "emerald"
+    raw.includes("sponsor") ||
+    raw.includes("mor") ||
+    raw.includes("purple")
+  ) {
+    return "sponsor";
+  }
+  if (
+    raw.includes("kurucu") ||
+    raw.includes("elmas") ||
+    raw.includes("diamond") ||
+    raw.includes("zumrut") ||
+    raw.includes("zümrüt") ||
+    raw.includes("emerald")
   ) {
     return "kurucu";
   }
   if (
-    raw === "vitrin" ||
-    raw === "altin" ||
-    raw === "altın" ||
-    raw === "gold" ||
-    raw === "featured"
+    raw.includes("vitrin") ||
+    raw.includes("altin") ||
+    raw.includes("altın") ||
+    raw.includes("gold") ||
+    raw.includes("featured") ||
+    Boolean(item?.featured)
   ) {
-    return "vitrin";
-  }
-  if (isVitrinActive(item) || item?.featured || item?.selected) {
     return "vitrin";
   }
   return "normal";
@@ -272,12 +299,14 @@ export default function HomePage() {
   };
 
   const approvedCommunities = communities.filter((c) => c.approved !== false);
-  const activeVitrinCount = approvedCommunities.filter(isVitrinActive).length;
+  const activeVitrinCount = approvedCommunities.filter(
+    (item) => resolveCardTier(item) !== "normal" || isVitrinActive(item)
+  ).length;
 
   const filteredCommunities = approvedCommunities
     .filter((item) => {
       if (onlyVerified && !item.verified) return false;
-      if (onlyFeatured && !isVitrinActive(item) && !item.selected) return false;
+      if (onlyFeatured && resolveCardTier(item) === "normal") return false;
       if (selectedPlatform !== "Hepsi" && item.platform !== selectedPlatform)
         return false;
       if (searchQuery.trim()) {
@@ -294,9 +323,9 @@ export default function HomePage() {
     })
     .sort((a, b) => {
       if (sortBy === "featured") {
-        const av = isVitrinActive(a) || Boolean(a.selected);
-        const bv = isVitrinActive(b) || Boolean(b.selected);
-        if (av !== bv) return av ? -1 : 1;
+        const ra = TIER_RANK[resolveCardTier(a)] ?? 3;
+        const rb = TIER_RANK[resolveCardTier(b)] ?? 3;
+        if (ra !== rb) return ra - rb;
         return (b.id || 0) - (a.id || 0);
       }
       if (sortBy === "newest") return (b.id || 0) - (a.id || 0);
@@ -721,13 +750,14 @@ export default function HomePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">
               {visibleItems.map((item) => {
                 const activeTier = resolveCardTier(item);
-                const tierClass = TIER_STYLES[activeTier] || TIER_STYLES.normal;
+                const tierClass =
+                  TIER_FRAME_MAP[activeTier] || TIER_FRAME_MAP.normal;
 
                 return (
                   <Link
                     key={item._fbKey || item.id}
                     href={`/topluluk/${item.platform.toLowerCase()}/${item.slug}`}
-                    className={`relative glass-card rounded-2xl p-5 pt-7 flex flex-col justify-between transition hover:-translate-y-0.5 ${tierClass}`}
+                    className={tierClass}
                   >
                     {/* Çerçeve Üst Başlık Rozeti (Admin Panelinden Yönetilir) */}
                     {activeTier === "sponsor" && (
