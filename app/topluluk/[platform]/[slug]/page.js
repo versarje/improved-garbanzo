@@ -87,9 +87,10 @@ export default function CommunityDetailPage({ params }) {
           </h1>
 
           <div className="mt-3 text-sm text-slate-300 flex flex-wrap gap-4">
-            <span>⭐ {item.rating} ({item.reviews} değerlendirme)</span>
-            <span>👥 {item.members}</span>
-          </div>
+  <span>👥 {item.members}</span>
+  <span>📂 {item.category}</span>
+</div>
+
 
           <p className="mt-6 text-slate-300 text-sm sm:text-base leading-relaxed">
             {item.desc}
