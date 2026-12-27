@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { COMMUNITIES, PLATFORMS } from "../../data/communities";
+import { PLATFORMS } from "../../data/communities";
 import {
   DEFAULT_SITE_SETTINGS,
   fetchFirebaseCommunities,
@@ -242,26 +242,6 @@ export default function AdminPage() {
     }
   };
 
-  const handleImportStatic = async () => {
-    if (
-      !confirm(
-        `data/communities.js içindeki ${COMMUNITIES.length} topluluğu Firebase'e aktarmak istiyor musun? (Aynı ID'ye sahip olanlar zaten varsa üzerine yazılır.)`
-      )
-    ) {
-      return;
-    }
-
-    setLoading(true);
-    let count = 0;
-    for (const item of COMMUNITIES) {
-      const payload = { ...item, approved: true };
-      const ok = await addFirebaseCommunityAuth(payload, idToken);
-      if (ok) count++;
-    }
-    await loadAll(idToken);
-    showToast(`${count} topluluk Firebase'e aktarıldı!`);
-  };
-
   const filteredItems = items.filter((item) => {
     const q = search.toLowerCase();
     return (
@@ -319,37 +299,38 @@ export default function AdminPage() {
   return (
     <div className="min-h-screen bg-[#07090F] text-white p-4 sm:p-6">
       <div className="max-w-6xl mx-auto">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold">
-              COMMUNIFY Yönetim Paneli
-            </h1>
-            <p className="text-xs text-slate-400">
-              {items.length} topluluk • {reports.length} kırık link bildirimi
-            </p>
+        {/* TEMİZ ÜST BAR */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-300 to-amber-500 flex items-center justify-center text-slate-950 font-black text-base shrink-0">
+              C
+            </div>
+            <div>
+              <h1 className="text-lg sm:text-xl font-bold leading-tight">
+                Yönetim Paneli
+              </h1>
+              <p className="text-[11px] text-slate-400">
+                {items.length} topluluk • {reports.length} rapor
+              </p>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={handleImportStatic}
-              className="px-3.5 py-2 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs hover:bg-sky-500/25"
-            >
-              ↓ 18 İlanı Aktar
-            </button>
+
+          <div className="grid grid-cols-3 sm:flex items-center gap-2">
             <button
               onClick={handleNewStart}
-              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-xs"
+              className="px-3 py-2 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-xs text-center whitespace-nowrap"
             >
               + Yeni Ekle
             </button>
             <Link
               href="/"
-              className="px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs hover:bg-white/10"
+              className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-center hover:bg-white/10 whitespace-nowrap"
             >
-              ← Siteyi Gör
+              ← Site
             </Link>
             <button
               onClick={handleLogout}
-              className="px-3.5 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs hover:bg-rose-500/25"
+              className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs text-center hover:bg-rose-500/25 whitespace-nowrap"
             >
               Çıkış
             </button>
@@ -362,26 +343,27 @@ export default function AdminPage() {
           </div>
         )}
 
-        <div className="flex flex-wrap gap-2 mb-6 border-b border-white/10 pb-3">
+        {/* TEK SATIR YATAY KAYDIRILABİLİR SEKMELER */}
+        <div className="flex items-center gap-2 overflow-x-auto flex-nowrap pb-3 mb-5 border-b border-white/10">
           {[
             { id: "communities", label: "Topluluklar" },
             {
               id: "reports",
               label: `Raporlar${reports.length > 0 ? ` (${reports.length})` : ""}`,
             },
-            { id: "ads", label: "Reklam Banner" },
-            { id: "general", label: "Site Metinleri & Marka" },
-            { id: "announcement", label: "Duyuru Bandı" },
-            { id: "seo", label: "SEO & İstatistikler" },
+            { id: "ads", label: "Reklamlar" },
+            { id: "general", label: "Genel" },
+            { id: "announcement", label: "Duyuru" },
+            { id: "seo", label: "SEO" },
           ].map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-4 py-2 rounded-xl text-xs font-medium border transition ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition whitespace-nowrap shrink-0 ${
                 activeTab === tab.id
-                  ? "bg-amber-400 text-slate-950 border-amber-300"
+                  ? "bg-amber-400 text-slate-950 border-amber-300 font-bold"
                   : tab.id === "reports" && reports.length > 0
-                  ? "bg-rose-500/15 text-rose-300 border-rose-500/40 hover:border-rose-400"
+                  ? "bg-rose-500/15 text-rose-300 border-rose-500/40"
                   : "bg-white/5 text-slate-300 border-white/10 hover:border-white/30"
               }`}
             >
