@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { fetchFirebaseCommunities } from "../../lib/firebase";
-import { PLATFORM_ICONS } from "../../lib/helpers";
+import PlatformIcon from "../components/PlatformIcon";
 
 export default function EnIyiPage() {
   const [items, setItems] = useState([]);
@@ -56,7 +56,13 @@ export default function EnIyiPage() {
                     </Link>
                   </td>
                   <td className="p-3">
-                    {PLATFORM_ICONS[item.platform]} {item.platform}
+                    <div className="flex items-center gap-1.5">
+                      <PlatformIcon
+                        platform={item.platform}
+                        className="w-4 h-4 shrink-0"
+                      />
+                      <span>{item.platform}</span>
+                    </div>
                   </td>
                   <td className="p-3 text-slate-400">{item.category}</td>
                   <td className="p-3 font-bold text-emerald-400">
