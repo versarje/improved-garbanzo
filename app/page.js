@@ -10,6 +10,8 @@ import {
   addFirebaseCommunity,
   signUpUser,
   signInUser,
+  saveUserProfile,
+  addPrivateLog,
 } from "../lib/firebase";
 import {
   PLATFORM_ICONS,
@@ -189,6 +191,39 @@ export default function HomePage() {
       city: authMode === "register" ? authCity.trim() : "",
     };
 
+    if (authMode === "register") {
+      try {
+        const clientInfo = await fetch("/api/client-info").then((r) => r.json());
+        const now = new Date();
+        await saveUserProfile(
+          res.uid,
+          {
+            fullName: userObj.fullName,
+            birthDate: userObj.birthDate,
+            age: userObj.age,
+            city: userObj.city,
+            email: userObj.email,
+            registeredAt: clientInfo.timestamp,
+          },
+          res.idToken
+        );
+        await addPrivateLog(
+          {
+            action: "USER_REGISTER",
+            uid: res.uid,
+            email: userObj.email,
+            fullName: userObj.fullName,
+            ip: clientInfo.ip,
+            device: clientInfo.userAgent,
+            date: now.toLocaleDateString("tr-TR"),
+            time: now.toLocaleTimeString("tr-TR"),
+            isoTime: clientInfo.timestamp,
+          },
+          res.idToken
+        );
+      } catch {}
+    }
+
     setCurrentUser(userObj);
     localStorage.setItem("communify_user", JSON.stringify(userObj));
     setAuthModalOpen(false);
@@ -348,6 +383,27 @@ export default function HomePage() {
       sendTelegramAlert(
         `🆕 <b>Yeni Topluluk Önerildi!</b>\nAd: ${payload.name}\nPlatform: ${payload.platform}\nEkleyen: ${payload.ownerName || payload.ownerEmail} (${payload.ownerCity || "-"})\nLink: ${payload.link}`
       );
+      try {
+        const clientInfo = await fetch("/api/client-info").then((r) => r.json());
+        const now = new Date();
+        await addPrivateLog(
+          {
+            action: "COMMUNITY_ADDED",
+            uid: currentUser.uid,
+            email: currentUser.email,
+            communityId: payload.id,
+            communityName: payload.name,
+            platform: payload.platform,
+            link: payload.link,
+            ip: clientInfo.ip,
+            device: clientInfo.userAgent,
+            date: now.toLocaleDateString("tr-TR"),
+            time: now.toLocaleTimeString("tr-TR"),
+            isoTime: clientInfo.timestamp,
+          },
+          currentUser.idToken
+        );
+      } catch {}
       alert(
         "Topluluğunuz gönderildi! Yönetici onayından sonra yayına alınacaktır."
       );
@@ -418,13 +474,21 @@ export default function HomePage() {
               ★ Vitrin
             </Link>
             {currentUser ? (
-              <button
-                onClick={handleUserLogout}
-                className="px-2.5 sm:px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-[11px] text-slate-300 hover:text-rose-300 shrink-0"
-                title={currentUser.email}
-              >
-                Çıkış
-              </button>
+              <>
+                <Link
+                  href="/profil"
+                  className="px-2.5 sm:px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-400/30 text-[11px] text-amber-300 shrink-0"
+                >
+                  Profil
+                </Link>
+                <button
+                  onClick={handleUserLogout}
+                  className="px-2.5 sm:px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-[11px] text-slate-300 hover:text-rose-300 shrink-0"
+                  title={currentUser.email}
+                >
+                  Çıkış
+                </button>
+              </>
             ) : (
               <button
                 onClick={() => {
