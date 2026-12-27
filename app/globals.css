@@ -1,0 +1,25 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  background-color: #07090F;
+  color: #F3F4F6;
+  background-image:
+    radial-gradient(circle at 20% 10%, rgba(16, 185, 129, 0.10), transparent 35%),
+    radial-gradient(circle at 80% 0%, rgba(245, 196, 81, 0.08), transparent 35%);
+  min-height: 100vh;
+}
+
+.glass-card {
+  background: rgba(14, 19, 31, 0.78);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: all 0.25s ease;
+}
+
+.glass-card:hover {
+  border-color: rgba(245, 196, 81, 0.45);
+  transform: translateY(-3px);
+  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.7);
+}
