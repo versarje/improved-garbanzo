@@ -293,6 +293,7 @@ export default function AdminPage() {
             { id: "general", label: "Site Metinleri & Marka" },
             { id: "announcement", label: "Duyuru Bandı" },
             { id: "seo", label: "SEO & İstatistikler" },
+            { id: "ads", label: "Reklam Banner" },
           ].map((tab) => (
             <button
               key={tab.id}
