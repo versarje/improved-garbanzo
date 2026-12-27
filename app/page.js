@@ -17,7 +17,7 @@ const PLATFORMS = [
 ];
 
 
-,
+
 const COMMUNITIES = [
   // --- YAZILIM & TEKNOLOJİ ---
   {
