@@ -92,7 +92,7 @@ export default function HomePage() {
   // Üyelik / Oturum State'leri
   const [currentUser, setCurrentUser] = useState(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authMode, setAuthMode] = useState("login"); // "login" | "register"
+  const [authMode, setAuthMode] = useState("login");
   const [authFullName, setAuthFullName] = useState("");
   const [authBirthDate, setAuthBirthDate] = useState("");
   const [authCity, setAuthCity] = useState("");
@@ -381,7 +381,7 @@ export default function HomePage() {
     if (ok) {
       setCommunities((prev) => [payload, ...prev]);
       sendTelegramAlert(
-        `🆕 <b>Yeni Topluluk Önerildi!</b>\nAd: ${payload.name}\nPlatform: ${payload.platform}\nEkleyen: ${payload.ownerName || payload.ownerEmail} (${payload.ownerCity || "-"})\nLink: ${payload.link}`
+        `Yeni Topluluk Önerildi!\nAd: ${payload.name}\nPlatform: ${payload.platform}\nEkleyen: ${payload.ownerName || payload.ownerEmail} (${payload.ownerCity || "-"})\nLink: ${payload.link}`
       );
       try {
         const clientInfo = await fetch("/api/client-info").then((r) => r.json());
@@ -424,7 +424,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#07090F] text-white pb-16">
+    <div className="min-h-screen bg-[#07090F] text-white pb-20">
       {/* Duyuru Bandı */}
       {settings.announcementActive && settings.announcementText && (
         <div className="bg-amber-400 text-slate-950 text-xs font-bold py-2 px-4 text-center">
@@ -465,7 +465,7 @@ export default function HomePage() {
               href="/en-iyi"
               className="hidden sm:inline-block px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-200 hover:bg-white/10"
             >
-              🏆 En İyiler
+              En İyiler
             </Link>
             <Link
               href="/reklam"
@@ -559,7 +559,7 @@ export default function HomePage() {
           />
         </div>
 
-        {/* Platform Sekmeleri */}
+        {/* Platform Sekmeleri (Gerçek SVG İkonlar) */}
         <div className="mt-5 flex items-center gap-2 overflow-x-auto flex-nowrap pb-2 justify-start sm:justify-center">
           {PLATFORMS.map((platform) => (
             <button
@@ -575,7 +575,10 @@ export default function HomePage() {
               }`}
             >
               {platform !== "Hepsi" && (
-                <PlatformIcon platform={platform} className="w-3.5 h-3.5 shrink-0" />
+                <PlatformIcon
+                  platform={platform}
+                  className="w-3.5 h-3.5 shrink-0"
+                />
               )}
               <span>{platform}</span>
             </button>
@@ -594,7 +597,7 @@ export default function HomePage() {
         />
 
         {/* Gelişmiş Filtre & Sıralama Çubuğu */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 p-3 rounded-2xl bg-white/[0.03] border border-white/10">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-8 p-3 rounded-2xl bg-white/[0.03] border border-white/10">
           <div className="flex items-center gap-2 overflow-x-auto flex-nowrap">
             <button
               type="button"
@@ -682,22 +685,43 @@ export default function HomePage() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">
               {visibleItems.map((item) => {
                 const vitrinOn = isVitrinActive(item);
-                const tierClass =
-                  item.tier && TIER_STYLES[item.tier]
-                    ? TIER_STYLES[item.tier]
+                const activeTier =
+                  item.tier === "sponsor" ||
+                  item.tier === "kurucu" ||
+                  item.tier === "vitrin"
+                    ? item.tier
                     : vitrinOn
-                    ? TIER_STYLES.vitrin
-                    : TIER_STYLES.normal;
+                    ? "vitrin"
+                    : "normal";
+
+                const tierClass = TIER_STYLES[activeTier] || TIER_STYLES.normal;
 
                 return (
                   <Link
                     key={item.id}
                     href={`/topluluk/${item.platform.toLowerCase()}/${item.slug}`}
-                    className={`glass-card rounded-2xl p-5 flex flex-col justify-between transition hover:-translate-y-0.5 ${tierClass}`}
+                    className={`relative glass-card rounded-2xl p-5 pt-7 flex flex-col justify-between transition hover:-translate-y-0.5 ${tierClass}`}
                   >
+                    {/* Çerçeve Üst Başlık Rozeti */}
+                    {activeTier === "sponsor" && (
+                      <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full text-[9px] font-black tracking-wider bg-gradient-to-r from-purple-400 to-fuchsia-400 text-slate-950 border border-purple-200 shadow-[0_0_12px_rgba(192,132,252,0.65)] whitespace-nowrap z-10">
+                        SPONSOR • MOR ÇERÇEVE
+                      </span>
+                    )}
+                    {activeTier === "kurucu" && (
+                      <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full text-[9px] font-black tracking-wider bg-emerald-400 text-slate-950 border border-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.55)] whitespace-nowrap z-10">
+                        KURUCU • ZÜMRÜT ÇERÇEVE
+                      </span>
+                    )}
+                    {activeTier === "vitrin" && (
+                      <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full text-[9px] font-black tracking-wider bg-amber-400 text-slate-950 border border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.55)] whitespace-nowrap z-10">
+                        VİTRİN • ALTIN ÇERÇEVE
+                      </span>
+                    )}
+
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-3">
                         <span
@@ -707,28 +731,16 @@ export default function HomePage() {
                             "text-amber-300 bg-amber-500/10 border-amber-500/30"
                           }`}
                         >
-                          <PlatformIcon platform={item.platform} className="w-3.5 h-3.5 shrink-0" />
+                          <PlatformIcon
+                            platform={item.platform}
+                            className="w-3.5 h-3.5 shrink-0"
+                          />
                           <span>{item.platform}</span>
                         </span>
                         <div className="flex items-center gap-1 flex-wrap justify-end">
                           {isNewCommunity(item) && (
                             <span className="text-[10px] font-bold text-sky-300 bg-sky-500/15 px-2 py-0.5 rounded-full">
                               YENİ
-                            </span>
-                          )}
-                          {item.tier === "kurucu" && (
-                            <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full">
-                              ◆ KURUCU
-                            </span>
-                          )}
-                          {item.tier === "sponsor" && (
-                            <span className="text-[10px] font-bold text-purple-300 bg-purple-500/15 px-2 py-0.5 rounded-full">
-                              💎 SPONSOR
-                            </span>
-                          )}
-                          {vitrinOn && item.tier !== "sponsor" && (
-                            <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full">
-                              ★ VİTRİN
                             </span>
                           )}
                           {item.verified && (
@@ -770,7 +782,7 @@ export default function HomePage() {
                           onClick={(e) => handleCopyLink(e, item)}
                           className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 text-[10px]"
                         >
-                          {copiedId === item.id ? "✓ Kopyalandı" : "📋 Kopyala"}
+                          {copiedId === item.id ? "✓ Kopyalandı" : "Kopyala"}
                         </button>
                         <span className="text-amber-300 font-semibold">
                           İncele →
@@ -804,7 +816,7 @@ export default function HomePage() {
           alt="COMMUNIFY Alt Reklam Banner"
         />
 
-        {/* Platformlara Göre Keşfet Izgarası */}
+        {/* Platformlara Göre Keşfet Izgarası (Gerçek SVG İkonlar) */}
         <section className="mt-12">
           <h2 className="text-lg font-bold mb-4 text-white">
             Platformlara Göre Keşfet
@@ -827,12 +839,12 @@ export default function HomePage() {
         </section>
 
         {/* Grubunu Vitrine Taşı */}
-        <section className="mt-12 glass-card rounded-3xl p-6 sm:p-10 border-amber-400/40 bg-gradient-to-br from-amber-500/10 via-[#0B0F1A] to-emerald-500/10">
+        <section className="relative mt-14 rounded-3xl p-6 pt-9 sm:p-10 border-2 border-amber-400 shadow-[0_0_28px_rgba(251,191,36,0.28)] bg-gradient-to-br from-amber-500/10 via-[#0B0F1A] to-emerald-500/10">
+          <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full text-[10px] font-black tracking-wider bg-amber-400 text-slate-950 border border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.55)] whitespace-nowrap">
+            ★ SPONSORLU &amp; VİTRİN İLAN ALANI
+          </span>
           <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
             <div className="space-y-2 max-w-2xl">
-              <span className="inline-flex px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[11px] font-bold">
-                ★ SPONSORLU &amp; VİTRİN İLAN
-              </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
                 Grubunu <span className="text-amber-300">Vitrine Taşı</span>
               </h2>
@@ -887,15 +899,17 @@ export default function HomePage() {
 
       {/* Sabit Alt Sponsor / Günün Tavsiyesi Barı */}
       {showSponsorBar && (
-        <div className="fixed bottom-0 inset-x-0 z-40 bg-[#0B0F1A]/95 border-t border-amber-400/30 backdrop-blur-md px-4 py-2.5 flex items-center justify-between gap-3">
+        <div className="fixed bottom-0 inset-x-0 z-40 bg-[#0B0F1A]/95 border-t-2 border-emerald-400 shadow-[0_-4px_20px_rgba(52,211,153,0.25)] backdrop-blur-md px-4 py-2.5 flex items-center justify-between gap-3">
+          <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full text-[9px] font-black tracking-wider bg-emerald-400 text-slate-950 border border-emerald-300 shadow-[0_0_10px_rgba(52,211,153,0.5)] whitespace-nowrap">
+            ◆ GÜNÜN TAVSİYESİ
+          </span>
           <p className="text-[11px] sm:text-xs text-slate-200 truncate">
-            <span className="text-amber-300 font-bold">★ Günün Tavsiyesi:</span>{" "}
             Topluluğunu öne çıkarıp yeni üyeler kazanmak ister misin?
           </p>
           <div className="flex items-center gap-2 shrink-0">
             <Link
               href="/reklam"
-              className="px-3 py-1 rounded-lg bg-amber-400 text-slate-950 font-bold text-[11px]"
+              className="px-3 py-1 rounded-lg bg-emerald-400 text-slate-950 font-bold text-[11px]"
             >
               İncele
             </Link>
