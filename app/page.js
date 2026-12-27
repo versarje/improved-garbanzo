@@ -5,8 +5,10 @@ import Link from "next/link";
 import { COMMUNITIES, PLATFORMS } from "../data/communities";
 import AddCommunityModal from "./components/AddCommunityModal";
 import {
+  DEFAULT_SITE_SETTINGS,
   fetchFirebaseCommunities,
   addFirebaseCommunity,
+  fetchSiteSettings,
 } from "../lib/firebase";
 
 export default function HomePage() {
@@ -15,17 +17,21 @@ export default function HomePage() {
   const [selectedCategory, setSelectedCategory] = useState("Tümü");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [customItems, setCustomItems] = useState([]);
+  const [settings, setSettings] = useState(DEFAULT_SITE_SETTINGS);
 
   useEffect(() => {
-    fetchFirebaseCommunities().then((items) => {
-      setCustomItems(items);
-    });
+    Promise.all([fetchFirebaseCommunities(), fetchSiteSettings()]).then(
+      ([items, siteData]) => {
+        setCustomItems(items);
+        setSettings(siteData);
+      }
+    );
   }, []);
 
-  const allCommunities = useMemo(
-    () => [...customItems, ...COMMUNITIES],
-    [customItems]
-  );
+  const allCommunities = useMemo(() => {
+    const merged = [...customItems, ...COMMUNITIES];
+    return merged.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
+  }, [customItems]);
 
   const handleAddCommunity = async (newItem) => {
     setCustomItems((prev) => [newItem, ...prev]);
@@ -55,19 +61,37 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen flex flex-col">
+      {/* Duyuru Bandı (Admin'den Açılıp Kapatılır) */}
+      {settings.announcementActive && settings.announcementText && (
+        <div className="bg-gradient-to-r from-amber-500/20 via-amber-400/25 to-emerald-500/20 border-b border-amber-400/30 py-2 px-4 text-center text-xs text-amber-200 font-medium">
+          {settings.announcementLink ? (
+            <a
+              href={settings.announcementLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:underline"
+            >
+              📢 {settings.announcementText} →
+            </a>
+          ) : (
+            <span>📢 {settings.announcementText}</span>
+          )}
+        </div>
+      )}
+
       {/* Üst Menü */}
       <header className="sticky top-0 z-50 border-b border-white/10 bg-[#07090F]/85 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-300 to-amber-500 flex items-center justify-center text-slate-950 font-black text-lg shadow-lg shadow-amber-500/20">
-              C
+              {(settings.brandName || "C").charAt(0)}
             </div>
             <div>
               <span className="font-bold tracking-wider text-white text-lg">
-                COMMUNIFY
+                {settings.brandName}
               </span>
               <p className="text-[10px] text-slate-400 leading-none hidden sm:block">
-                Global Topluluk &amp; Kanal Dizini
+                {settings.brandSubtitle}
               </p>
             </div>
           </div>
@@ -77,7 +101,7 @@ export default function HomePage() {
               Tüm Topluluklar
             </a>
             <a href="#platformlar" className="hover:text-amber-300 transition">
-              Platformlar (10+)
+              Platformlar
             </a>
             <a href="#seo" className="hover:text-amber-300 transition">
               SEO Avantajları
@@ -88,7 +112,7 @@ export default function HomePage() {
             onClick={() => setIsModalOpen(true)}
             className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-semibold text-xs sm:text-sm hover:opacity-90 transition shadow-lg shadow-amber-500/20"
           >
-            + Topluluk Ekle
+            {settings.addButtonText}
           </button>
         </div>
       </header>
@@ -97,20 +121,15 @@ export default function HomePage() {
       <section className="max-w-7xl mx-auto px-4 pt-14 pb-10 text-center w-full">
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 text-xs font-medium mb-6">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          GOOGLE SEO DOSTU &amp; DOĞRULANMIŞ TOPLULUK DİZİNİ
+          {settings.badgeText}
         </div>
 
         <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-white max-w-4xl mx-auto leading-tight">
-          Dünyanın En Büyük{" "}
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-amber-400 to-emerald-300">
-            Topluluk, Grup ve Kanal
-          </span>{" "}
-          Keşif Merkezi
+          {settings.heroTitle}
         </h1>
 
         <p className="mt-5 text-slate-400 text-sm sm:text-base max-w-2xl mx-auto">
-          WhatsApp, Telegram, Discord, Slack, Reddit, LinkedIn, Twitch, Threads
-          ve Signal dahil 10+ platformda milyonlarca aktif üyeyle buluşun.
+          {settings.heroDesc}
         </p>
 
         {/* Platform Seçici Haplar */}
@@ -161,10 +180,10 @@ export default function HomePage() {
         {/* İstatistikler */}
         <div className="mt-8 grid grid-cols-2 md:grid-cols-4 gap-3 max-w-4xl mx-auto">
           {[
-            { label: "Topluluk", value: `${allCommunities.length}` },
-            { label: "Platform", value: "10+" },
-            { label: "Kategori", value: `${categories.length - 1}` },
-            { label: "SEO Yapısı", value: "%100" },
+            { label: settings.statLabel1, value: `${allCommunities.length}` },
+            { label: settings.statLabel2, value: settings.statValue2 },
+            { label: settings.statLabel3, value: `${categories.length - 1}` },
+            { label: settings.statLabel4, value: settings.statValue4 },
           ].map((stat) => (
             <div
               key={stat.label}
@@ -205,7 +224,9 @@ export default function HomePage() {
               return (
                 <article
                   key={item.id}
-                  className="glass-card rounded-2xl p-5 flex flex-col justify-between gap-4"
+                  className={`glass-card rounded-2xl p-5 flex flex-col justify-between gap-4 ${
+                    item.featured ? "border-amber-400/50" : ""
+                  }`}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-3">
@@ -214,15 +235,22 @@ export default function HomePage() {
                       >
                         {item.platform}
                       </span>
-                      {item.verified ? (
-                        <span className="text-[11px] text-emerald-400 font-medium">
-                          ✓ Doğrulanmış
-                        </span>
-                      ) : (
-                        <span className="text-[10px] text-amber-300 font-medium">
-                          • Yeni
-                        </span>
-                      )}
+                      <div className="flex items-center gap-1.5">
+                        {item.featured && (
+                          <span className="text-[10px] text-amber-300 font-semibold">
+                            ★
+                          </span>
+                        )}
+                        {item.verified ? (
+                          <span className="text-[11px] text-emerald-400 font-medium">
+                            ✓ Doğrulanmış
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-amber-300 font-medium">
+                            • Yeni
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <Link href={detailUrl}>
@@ -268,23 +296,18 @@ export default function HomePage() {
         )}
       </main>
 
-      {/* Modal */}
       <AddCommunityModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onAdd={handleAddCommunity}
       />
 
-      {/* Alt Bilgi */}
       <footer
         id="seo"
         className="border-t border-white/10 bg-[#05070C] mt-12 py-8 px-4"
       >
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-          <div>
-            <strong className="text-white">COMMUNIFY</strong> — Next.js &amp;
-            Tailwind CSS ile SEO uyumlu olarak geliştirildi.
-          </div>
+          <div>{settings.footerText}</div>
           <div className="flex gap-4">
             <span>✓ Google Rich Snippets Hazır</span>
             <span>✓ Hızlı Vercel Altyapısı</span>
