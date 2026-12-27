@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { COMMUNITIES } from "../../../../data/communities";
 import { fetchFirebaseCommunities } from "../../../../lib/firebase";
-import CommunityActions from "../../../../components/CommunityActions";
+import CommunityActions from "../../../components/CommunityActions";
 
 export const dynamic = "force-dynamic";
 
