@@ -4,6 +4,10 @@ import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { COMMUNITIES, PLATFORMS } from "../data/communities";
 import AddCommunityModal from "./components/AddCommunityModal";
+import {
+  fetchFirebaseCommunities,
+  addFirebaseCommunity,
+} from "../lib/firebase";
 
 export default function HomePage() {
   const [selectedPlatform, setSelectedPlatform] = useState("Hepsi");
@@ -13,10 +17,9 @@ export default function HomePage() {
   const [customItems, setCustomItems] = useState([]);
 
   useEffect(() => {
-    const saved = localStorage.getItem("communify_custom_items");
-    if (saved) {
-      setCustomItems(JSON.parse(saved));
-    }
+    fetchFirebaseCommunities().then((items) => {
+      setCustomItems(items);
+    });
   }, []);
 
   const allCommunities = useMemo(
@@ -24,10 +27,9 @@ export default function HomePage() {
     [customItems]
   );
 
-  const handleAddCommunity = (newItem) => {
-    const updated = [newItem, ...customItems];
-    setCustomItems(updated);
-    localStorage.setItem("communify_custom_items", JSON.stringify(updated));
+  const handleAddCommunity = async (newItem) => {
+    setCustomItems((prev) => [newItem, ...prev]);
+    await addFirebaseCommunity(newItem);
   };
 
   const categories = [
@@ -46,7 +48,7 @@ export default function HomePage() {
         !q ||
         item.name.toLowerCase().includes(q) ||
         item.desc.toLowerCase().includes(q) ||
-        item.tags.some((t) => t.toLowerCase().includes(q));
+        item.tags?.some((t) => t.toLowerCase().includes(q));
       return matchPlatform && matchCategory && matchSearch;
     });
   }, [allCommunities, selectedPlatform, selectedCategory, searchQuery]);
@@ -233,7 +235,7 @@ export default function HomePage() {
                     </div>
 
                     <div className="flex flex-wrap gap-1.5 mt-3">
-                      {item.tags.map((tag) => (
+                      {item.tags?.map((tag) => (
                         <span
                           key={tag}
                           className="text-[10px] px-2 py-0.5 rounded bg-white/5 text-slate-300"
