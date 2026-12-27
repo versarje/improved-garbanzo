@@ -44,6 +44,18 @@ function makeSlug(text) {
     .replace(/(^-|-$)/g, "");
 }
 
+function calculateAge(birthDateStr) {
+  if (!birthDateStr) return 0;
+  const today = new Date();
+  const birth = new Date(birthDateStr);
+  let age = today.getFullYear() - birth.getFullYear();
+  const m = today.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
+    age--;
+  }
+  return age;
+}
+
 const COLOR_MAP = {
   WhatsApp: "text-emerald-400 bg-emerald-500/10 border-emerald-500/30",
   Telegram: "text-sky-400 bg-sky-500/10 border-sky-500/30",
@@ -79,6 +91,9 @@ export default function HomePage() {
   const [currentUser, setCurrentUser] = useState(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState("login"); // "login" | "register"
+  const [authFullName, setAuthFullName] = useState("");
+  const [authBirthDate, setAuthBirthDate] = useState("");
+  const [authCity, setAuthCity] = useState("");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
   const [authError, setAuthError] = useState("");
@@ -138,16 +153,48 @@ export default function HomePage() {
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setAuthError("");
+
+    let calculatedAge = 0;
+    if (authMode === "register") {
+      if (!authFullName.trim() || !authBirthDate || !authCity.trim()) {
+        setAuthError(
+          "Lütfen ad soyad, doğum tarihi ve şehir bilgilerinizi girin."
+        );
+        return;
+      }
+
+      calculatedAge = calculateAge(authBirthDate);
+      if (calculatedAge < 18) {
+        setAuthError(
+          "18 yaşından küçüklerin kayıt ve topluluk ekleme başvurusu kabul edilmemektedir."
+        );
+        return;
+      }
+    }
+
     const fn = authMode === "register" ? signUpUser : signInUser;
     const res = await fn(authEmail.trim(), authPassword);
     if (!res.ok) {
       setAuthError(res.error);
       return;
     }
-    const userObj = { email: res.email, uid: res.uid, idToken: res.idToken };
+
+    const userObj = {
+      email: res.email,
+      uid: res.uid,
+      idToken: res.idToken,
+      fullName: authMode === "register" ? authFullName.trim() : "",
+      birthDate: authMode === "register" ? authBirthDate : "",
+      age: authMode === "register" ? calculatedAge : "",
+      city: authMode === "register" ? authCity.trim() : "",
+    };
+
     setCurrentUser(userObj);
     localStorage.setItem("communify_user", JSON.stringify(userObj));
     setAuthModalOpen(false);
+    setAuthFullName("");
+    setAuthBirthDate("");
+    setAuthCity("");
     setAuthEmail("");
     setAuthPassword("");
     setIsModalOpen(true);
@@ -221,6 +268,12 @@ export default function HomePage() {
       return;
     }
 
+    if (currentUser.birthDate && calculateAge(currentUser.birthDate) < 18) {
+      alert("18 yaşından küçüklerin topluluk ekleme başvurusu iptal edildi.");
+      setIsModalOpen(false);
+      return;
+    }
+
     if (!newCommunity.name.trim() || !newCommunity.link.trim()) {
       alert("Lütfen topluluk adı ve davet linkini girin.");
       return;
@@ -274,6 +327,10 @@ export default function HomePage() {
       tier: "normal",
       ownerUid: currentUser.uid || "",
       ownerEmail: currentUser.email || "",
+      ownerName: currentUser.fullName || "",
+      ownerBirthDate: currentUser.birthDate || "",
+      ownerAge: currentUser.age || "",
+      ownerCity: currentUser.city || "",
       badges: newCommunity.badges,
       tags: cleanTags.length ? cleanTags : [`#${newCommunity.category}`],
       desc: newCommunity.desc.trim(),
@@ -289,7 +346,7 @@ export default function HomePage() {
     if (ok) {
       setCommunities((prev) => [payload, ...prev]);
       sendTelegramAlert(
-        `🆕 <b>Yeni Topluluk Önerildi!</b>\nAd: ${payload.name}\nPlatform: ${payload.platform}\nEkleyen: ${payload.ownerEmail}\nLink: ${payload.link}`
+        `🆕 <b>Yeni Topluluk Önerildi!</b>\nAd: ${payload.name}\nPlatform: ${payload.platform}\nEkleyen: ${payload.ownerName || payload.ownerEmail} (${payload.ownerCity || "-"})\nLink: ${payload.link}`
       );
       alert(
         "Topluluğunuz gönderildi! Yönetici onayından sonra yayına alınacaktır."
@@ -801,7 +858,7 @@ export default function HomePage() {
 
       {/* Üye Girişi / Kayıt Modalı */}
       {authModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <form
             onSubmit={handleAuthSubmit}
             className="glass-card w-full max-w-sm rounded-3xl p-6 space-y-4 bg-[#0B0F1A]"
@@ -820,8 +877,49 @@ export default function HomePage() {
             </div>
             <p className="text-xs text-slate-400">
               Yeni topluluk eklemek için ücretsiz üye olmanız veya giriş yapmanız
-              gerekmektedir.
+              gerekmektedir. (18 yaş sınırı vardır.)
             </p>
+
+            {authMode === "register" && (
+              <>
+                <input
+                  type="text"
+                  value={authFullName}
+                  onChange={(e) => setAuthFullName(e.target.value)}
+                  placeholder="Ad Soyad"
+                  required
+                  className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2.5 text-sm text-white"
+                />
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-1">
+                      Doğum Tarihi
+                    </label>
+                    <input
+                      type="date"
+                      value={authBirthDate}
+                      onChange={(e) => setAuthBirthDate(e.target.value)}
+                      required
+                      className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-1">
+                      Şehir
+                    </label>
+                    <input
+                      type="text"
+                      value={authCity}
+                      onChange={(e) => setAuthCity(e.target.value)}
+                      placeholder="Şehir"
+                      required
+                      className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+
             <input
               type="email"
               value={authEmail}
