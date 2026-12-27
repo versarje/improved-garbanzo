@@ -17,6 +17,10 @@ const PACKAGES = [
     price: 500,
     badge: "★ Vitrin",
     desc: "Üst vitrin alanında öne çıkma, altın çerçeve ve 14 gün görünürlük.",
+    accent: "#fbbf24",
+    borderIdle: "rgba(251, 191, 36, 0.35)",
+    glow: "0 0 26px rgba(251, 191, 36, 0.42)",
+    badgeBg: "rgba(251, 191, 36, 0.16)",
   },
   {
     id: "kurucu",
@@ -24,6 +28,10 @@ const PACKAGES = [
     price: 900,
     badge: "◆ Kurucu",
     desc: "Zümrüt çerçeve, öncelikli sıralama ve 30 gün vitrin desteği.",
+    accent: "#34d399",
+    borderIdle: "rgba(52, 211, 153, 0.35)",
+    glow: "0 0 26px rgba(52, 211, 153, 0.42)",
+    badgeBg: "rgba(52, 211, 153, 0.16)",
   },
   {
     id: "sponsor",
@@ -31,6 +39,10 @@ const PACKAGES = [
     price: 1500,
     badge: "Sponsor",
     desc: "Maksimum görünürlük, özel çerçeve ve kampanya duyurusu.",
+    accent: "#c084fc",
+    borderIdle: "rgba(192, 132, 252, 0.38)",
+    glow: "0 0 30px rgba(192, 132, 252, 0.52)",
+    badgeBg: "rgba(192, 132, 252, 0.16)",
   },
 ];
 
@@ -230,7 +242,10 @@ export default function AdsPage() {
         </div>
 
         {/* Dinamik Başvuru / İletişim Maili */}
-        <div className="rounded-3xl p-5 bg-[#0B0F1A] border border-amber-400/30 flex flex-wrap items-center justify-between gap-3">
+        <div
+          style={{ border: "1px solid rgba(251, 191, 36, 0.35)" }}
+          className="rounded-3xl p-5 bg-[#0B0F1A] flex flex-wrap items-center justify-between gap-3"
+        >
           <div className="space-y-1 min-w-0">
             <div className="text-[11px] uppercase tracking-wider text-amber-300 font-bold">
               Reklam &amp; Başvuru İletişim E-postası
@@ -259,8 +274,8 @@ export default function AdsPage() {
           </div>
         </div>
 
-        {/* Paket Seçimi */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {/* Paket Seçimi (Kendi Renginde Çerçeveli) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 overflow-visible">
           {PACKAGES.map((pkg) => {
             const active = form.tier === pkg.id;
             return (
@@ -268,19 +283,31 @@ export default function AdsPage() {
                 key={pkg.id}
                 type="button"
                 onClick={() => setForm({ ...form, tier: pkg.id })}
-                className={`text-left rounded-3xl p-5 bg-[#0B0F1A] border transition space-y-2 ${
-                  active
-                    ? "border-amber-400 ring-1 ring-amber-400/40"
-                    : "border-white/10 hover:border-white/25"
-                }`}
+                style={{
+                  backgroundColor: "#0B0F1A",
+                  border: active
+                    ? `2px solid ${pkg.accent}`
+                    : `1px solid ${pkg.borderIdle}`,
+                  boxShadow: active ? pkg.glow : "none",
+                }}
+                className="text-left rounded-3xl p-5 transition space-y-2 overflow-visible"
               >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-sm">{pkg.name}</span>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-sm text-white">
+                    {pkg.name}
+                  </span>
+                  <span
+                    style={{
+                      color: pkg.accent,
+                      backgroundColor: pkg.badgeBg,
+                      borderColor: pkg.borderIdle,
+                    }}
+                    className="text-[10px] px-2 py-0.5 rounded-full border font-bold whitespace-nowrap"
+                  >
                     {pkg.badge}
                   </span>
                 </div>
-                <div className="text-2xl font-black text-amber-300">
+                <div style={{ color: pkg.accent }} className="text-2xl font-black">
                   {pkg.price} ₺
                 </div>
                 <p className="text-xs text-slate-400">{pkg.desc}</p>
@@ -292,7 +319,12 @@ export default function AdsPage() {
         {/* Başvuru Formu */}
         <form
           onSubmit={handleSubmit}
-          className="rounded-3xl p-6 bg-[#0B0F1A] border border-white/10 space-y-4"
+          style={{
+            backgroundColor: "#0B0F1A",
+            border: `2px solid ${selectedPkg.accent}`,
+            boxShadow: selectedPkg.glow,
+          }}
+          className="rounded-3xl p-6 space-y-4 transition"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-bold">Vitrin Başvuru Formu</h2>
