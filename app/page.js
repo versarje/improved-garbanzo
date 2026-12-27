@@ -197,9 +197,10 @@ export default function HomePage() {
                         {item.name}
                       </h3>
                     </Link>
-                    <div className="text-xs text-slate-400 mt-1">
-                      ⭐ {item.rating} ({item.reviews}) • {item.members}
-                    </div>
+                    <<div className="text-xs text-slate-400 mt-1">
+  👥 {item.members} • {item.category}
+</div>
+
 
                     <div className="flex flex-wrap gap-1.5 mt-3">
                       {item.tags.map((tag) => (
