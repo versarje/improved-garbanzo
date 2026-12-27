@@ -437,7 +437,7 @@ export default function AdminPage() {
 
   if (!adminUser) {
     return (
-      <div className="min-h-screen bg-[#07090F] text-white flex items-center justify-center p-4">
+      <div className="min-h-screen w-full overflow-x-hidden bg-[#07090F] text-white flex items-center justify-center p-4">
         <form
           onSubmit={handleLogin}
           className="w-full max-w-sm rounded-3xl p-6 bg-[#0B0F1A] border border-white/10 space-y-4"
@@ -522,7 +522,7 @@ export default function AdminPage() {
   }));
 
   return (
-    <div className="min-h-screen bg-[#07090F] text-white p-4 sm:p-6 pb-20">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#07090F] text-white p-4 sm:p-6 pb-20">
       <div className="max-w-6xl mx-auto space-y-6">
         {/* Üst Başlık */}
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -533,7 +533,7 @@ export default function AdminPage() {
             <h1 className="text-2xl sm:text-3xl font-extrabold mt-1">
               Tam Kontrol Yönetim Paneli
             </h1>
-            <p className="text-xs text-slate-400">{adminUser.email}</p>
+            <p className="text-xs text-slate-400 break-all">{adminUser.email}</p>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -603,7 +603,7 @@ export default function AdminPage() {
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap border ${
+              className={`px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap border shrink-0 ${
                 tab === t.id
                   ? "bg-amber-400 text-slate-950 border-amber-300"
                   : "bg-white/5 text-slate-300 border-white/10"
@@ -652,7 +652,7 @@ export default function AdminPage() {
                 <span className="font-bold text-amber-300">
                   {selectedIds.length} öğe seçildi
                 </span>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button
                     onClick={() => handleBulkAction("approve")}
                     className="px-3 py-1 rounded-lg bg-emerald-400 text-slate-950 font-bold"
@@ -739,7 +739,7 @@ export default function AdminPage() {
                                 </span>
                               )}
                             </div>
-                            <p className="text-[11px] text-slate-400">
+                            <p className="text-[11px] text-slate-400 break-all">
                               {item.platform} • {item.category} • SEO:{" "}
                               {item.seoScore || 90} • Ekleyen:{" "}
                               {item.ownerEmail || "-"}
@@ -975,7 +975,7 @@ export default function AdminPage() {
                           ({u.city || "-"})
                         </span>
                       </div>
-                      <div className="text-slate-400">
+                      <div className="text-slate-400 break-all">
                         {u.email} • Doğum: {u.birthDate || "-"} • Yaş:{" "}
                         {u.age || "-"}
                       </div>
@@ -1045,7 +1045,7 @@ export default function AdminPage() {
               </div>
               <div>
                 <label className="text-[10px] text-slate-400">
-                  Ekle Buton Yazısı
+                  Ekle Buton Yazısı (Mobilde kısa tut: + Ekle)
                 </label>
                 <input
                   value={settings.addButtonText || ""}
@@ -1107,6 +1107,51 @@ export default function AdminPage() {
                   setSettings({ ...settings, labelSponsor: e.target.value })
                 }
                 placeholder="Mor çerçeve üst başlık"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
+              />
+            </div>
+            <div className="p-3 rounded-2xl bg-white/5 space-y-2">
+              <label className="flex items-center gap-2 text-xs font-bold text-emerald-300">
+                <input
+                  type="checkbox"
+                  checked={settings.promoActive !== false}
+                  onChange={(e) =>
+                    setSettings({ ...settings, promoActive: e.target.checked })
+                  }
+                />
+                &quot;Grubunu Vitrine Taşı&quot; Tanıtım Alanı Aktif
+              </label>
+              <input
+                value={settings.promoBadge || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, promoBadge: e.target.value })
+                }
+                placeholder="Üst rozet (ör. ★ SPONSORLU & VİTRİN İLAN ALANI)"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
+              />
+              <input
+                value={settings.promoTitle || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, promoTitle: e.target.value })
+                }
+                placeholder="Başlık (ör. Grubunu Vitrine Taşı)"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
+              />
+              <textarea
+                rows={2}
+                value={settings.promoDesc || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, promoDesc: e.target.value })
+                }
+                placeholder="Açıklama..."
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
+              />
+              <input
+                value={settings.promoBtnText || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, promoBtnText: e.target.value })
+                }
+                placeholder="Buton yazısı (ör. ★ Paketleri İncele →)"
                 className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
               />
             </div>
@@ -1250,6 +1295,14 @@ export default function AdminPage() {
                 Sabit Alt Bar (Günün Tavsiyesi) Aktif
               </label>
               <input
+                value={settings.sponsorBarBadge || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, sponsorBarBadge: e.target.value })
+                }
+                placeholder="Alt bar üst rozet (ör. ◆ GÜNÜN TAVSİYESİ)"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
+              />
+              <input
                 value={settings.sponsorBarText || ""}
                 onChange={(e) =>
                   setSettings({ ...settings, sponsorBarText: e.target.value })
@@ -1301,7 +1354,7 @@ export default function AdminPage() {
                     <div className="font-bold text-amber-300">
                       {l.action || "ISLEM"} • {l.date || ""} {l.time || ""}
                     </div>
-                    <div className="text-slate-300">
+                    <div className="text-slate-300 break-all">
                       {l.email || "-"} {l.fullName ? `(${l.fullName})` : ""}
                     </div>
                     <div className="text-slate-500 break-all">
