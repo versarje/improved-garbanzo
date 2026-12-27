@@ -1,0 +1,12 @@
+export async function GET(request) {
+  const forwarded = request.headers.get("x-forwarded-for");
+  const realIp = request.headers.get("x-real-ip");
+  const ip = forwarded ? forwarded.split(",")[0].trim() : realIp || "Bilinmiyor";
+  const userAgent = request.headers.get("user-agent") || "Bilinmiyor";
+
+  return Response.json({
+    ip,
+    userAgent,
+    timestamp: new Date().toISOString(),
+  });
+}
