@@ -6,14 +6,16 @@ import { PLATFORMS } from "../../data/communities";
 import {
   DEFAULT_SITE_SETTINGS,
   fetchFirebaseCommunities,
-  addFirebaseCommunity,
-  updateFirebaseCommunity,
-  deleteFirebaseCommunity,
   fetchSiteSettings,
-  saveSiteSettings,
-  fetchBrokenLinkReports,
-  deleteBrokenLinkReport,
+  signInAdmin,
+  addFirebaseCommunityAuth,
+  updateFirebaseCommunityAuth,
+  deleteFirebaseCommunityAuth,
+  saveSiteSettingsAuth,
+  fetchBrokenLinkReportsAuth,
+  deleteBrokenLinkReportAuth,
 } from "../../lib/firebase";
+
 
 const ADMIN_PIN = "1234"; // Kendine göre değiştir
 
