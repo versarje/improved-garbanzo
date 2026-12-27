@@ -34,6 +34,7 @@ export default function AdminPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
 
   const [tab, setTab] = useState("communities"); // "communities" | "add" | "settings"
   const [communities, setCommunities] = useState([]);
@@ -61,10 +62,15 @@ export default function AdminPage() {
   });
 
   useEffect(() => {
-    const saved = localStorage.getItem("communify_admin");
+    const saved =
+      localStorage.getItem("communify_admin") ||
+      localStorage.getItem("communify_user");
     if (saved) {
       try {
-        setAdminUser(JSON.parse(saved));
+        const parsed = JSON.parse(saved);
+        if (parsed?.email && parsed?.idToken) {
+          setAdminUser(parsed);
+        }
       } catch {}
     }
   }, []);
@@ -77,31 +83,52 @@ export default function AdminPage() {
 
   async function loadAll() {
     setLoading(true);
-    const [list, site] = await Promise.all([
-      fetchFirebaseCommunities(),
-      fetchSiteSettings(),
-    ]);
-    setCommunities(list);
-    setSettings({ ...DEFAULT_SITE_SETTINGS, ...site });
+    try {
+      const [list, site] = await Promise.all([
+        fetchFirebaseCommunities(),
+        fetchSiteSettings(),
+      ]);
+      setCommunities(list);
+      setSettings({ ...DEFAULT_SITE_SETTINGS, ...site });
+    } catch (err) {
+      notify("Veri çekme hatası: " + (err?.message || "Bilinmeyen hata"));
+    }
     setLoading(false);
   }
 
   function notify(msg) {
     setStatusMsg(msg);
-    setTimeout(() => setStatusMsg(""), 3000);
+    setTimeout(() => setStatusMsg(""), 3500);
   }
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setAuthError("");
-    const res = await signInUser(email.trim(), password);
-    if (!res.ok) {
-      setAuthError(res.error || "Giriş başarısız.");
-      return;
+    setAuthLoading(true);
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanPass = password.trim();
+      const res = await signInUser(cleanEmail, cleanPass);
+
+      if (!res || !res.ok) {
+        const detail =
+          res?.error ||
+          JSON.stringify(res) ||
+          "Firebase Auth boş yanıt döndürdü.";
+        setAuthError(`Giriş başarısız → ${detail}`);
+        setAuthLoading(false);
+        return;
+      }
+
+      const u = { email: res.email, uid: res.uid, idToken: res.idToken };
+      setAdminUser(u);
+      localStorage.setItem("communify_admin", JSON.stringify(u));
+    } catch (err) {
+      setAuthError(
+        `Bağlantı / Kod hatası → ${err?.message || "Bilinmeyen hata"}`
+      );
     }
-    const u = { email: res.email, uid: res.uid, idToken: res.idToken };
-    setAdminUser(u);
-    localStorage.setItem("communify_admin", JSON.stringify(u));
+    setAuthLoading(false);
   };
 
   const handleLogout = () => {
@@ -247,12 +274,17 @@ export default function AdminPage() {
             required
             className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2.5 text-sm"
           />
-          {authError && <p className="text-xs text-rose-400">{authError}</p>}
+          {authError && (
+            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-300 break-words">
+              {authError}
+            </div>
+          )}
           <button
             type="submit"
-            className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm"
+            disabled={authLoading}
+            className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm disabled:opacity-60"
           >
-            Giriş Yap
+            {authLoading ? "Kontrol ediliyor..." : "Giriş Yap"}
           </button>
           <Link
             href="/"
