@@ -827,6 +827,105 @@ export default function AdminPage() {
             </button>
           </form>
         )}
+                  {/* REKLAM BANNER YÖNETİMİ */}
+        {activeTab === "ads" && (
+          <form
+            onSubmit={handleSaveSettings}
+            className="glass-card rounded-2xl p-6 space-y-6 max-w-2xl"
+          >
+            <div>
+              <h2 className="text-lg font-bold">Reklam Banner Yönetimi</h2>
+              <p className="text-xs text-slate-400 mt-1">
+                Aktif ettiğinizde ziyaretçilere görsel banner gösterilir. Pasif
+                olduğunda şık bir reklam alanı kutusu görünür.
+              </p>
+            </div>
+
+            {/* Orta Banner */}
+            <div className="space-y-3 p-4 rounded-xl bg-white/[0.03] border border-white/10">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-amber-300">
+                  1. Orta Banner (Kartların Üstü)
+                </h3>
+                <label className="flex items-center gap-2 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings.adMiddleActive)}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        adMiddleActive: e.target.checked,
+                      })
+                    }
+                  />
+                  Aktif
+                </label>
+              </div>
+              <input
+                value={settings.adMiddleImage || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, adMiddleImage: e.target.value })
+                }
+                placeholder="Banner Görsel URL (https://...)"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+              <input
+                value={settings.adMiddleLink || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, adMiddleLink: e.target.value })
+                }
+                placeholder="Tıklanınca Gideceği Link (https://...)"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+            </div>
+
+            {/* Alt Banner */}
+            <div className="space-y-3 p-4 rounded-xl bg-white/[0.03] border border-white/10">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-amber-300">
+                  2. Alt Banner (Kartların Altı)
+                </h3>
+                <label className="flex items-center gap-2 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings.adBottomActive)}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        adBottomActive: e.target.checked,
+                      })
+                    }
+                  />
+                  Aktif
+                </label>
+              </div>
+              <input
+                value={settings.adBottomImage || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, adBottomImage: e.target.value })
+                }
+                placeholder="Banner Görsel URL (https://...)"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+              <input
+                value={settings.adBottomLink || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, adBottomLink: e.target.value })
+                }
+                placeholder="Tıklanınca Gideceği Link (https://...)"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm"
+            >
+              Banner Ayarlarını Kaydet
+            </button>
+          </form>
+        )}
+
       </div>
     </div>
   );
