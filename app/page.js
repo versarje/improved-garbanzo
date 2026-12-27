@@ -14,7 +14,6 @@ import {
   addPrivateLog,
 } from "../lib/firebase";
 import {
-  PLATFORM_ICONS,
   RULE_BADGES,
   TIER_STYLES,
   isLinkSafe,
@@ -23,6 +22,7 @@ import {
   sendTelegramAlert,
 } from "../lib/helpers";
 import AdBanner from "./components/AdBanner";
+import PlatformIcon from "./components/PlatformIcon";
 
 function normalizeLink(url = "") {
   return url
@@ -574,8 +574,8 @@ export default function HomePage() {
                   : "bg-white/5 text-slate-300 border-white/10 hover:border-white/25"
               }`}
             >
-              {PLATFORM_ICONS[platform] && (
-                <span>{PLATFORM_ICONS[platform]}</span>
+              {platform !== "Hepsi" && (
+                <PlatformIcon platform={platform} className="w-3.5 h-3.5 shrink-0" />
               )}
               <span>{platform}</span>
             </button>
@@ -701,14 +701,14 @@ export default function HomePage() {
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-3">
                         <span
-                          className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border flex items-center gap-1 ${
+                          className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border flex items-center gap-1.5 ${
                             item.color ||
                             COLOR_MAP[item.platform] ||
                             "text-amber-300 bg-amber-500/10 border-amber-500/30"
                           }`}
                         >
-                          <span>{PLATFORM_ICONS[item.platform] || "🌐"}</span>
-                          {item.platform}
+                          <PlatformIcon platform={item.platform} className="w-3.5 h-3.5 shrink-0" />
+                          <span>{item.platform}</span>
                         </span>
                         <div className="flex items-center gap-1 flex-wrap justify-end">
                           {isNewCommunity(item) && (
@@ -819,7 +819,7 @@ export default function HomePage() {
                 }}
                 className="flex items-center gap-2 p-3 rounded-xl bg-white/[0.03] border border-white/10 hover:border-amber-400/40 text-xs font-medium text-slate-200 transition"
               >
-                <span>{PLATFORM_ICONS[p] || "🌐"}</span>
+                <PlatformIcon platform={p} className="w-4 h-4 shrink-0" />
                 <span>{p}</span>
               </button>
             ))}
