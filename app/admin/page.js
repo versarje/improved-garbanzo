@@ -16,7 +16,6 @@ import {
   deleteBrokenLinkReportAuth,
 } from "../../lib/firebase";
 
-
 const COLOR_MAP = {
   WhatsApp: "text-emerald-400 bg-emerald-500/10 border-emerald-500/30",
   Telegram: "text-sky-400 bg-sky-500/10 border-sky-500/30",
@@ -44,16 +43,16 @@ function makeSlug(text) {
 }
 
 export default function AdminPage() {
-    const [email, setEmail] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [idToken, setIdToken] = useState("");
   const [loginError, setLoginError] = useState("");
-
   const [authorized, setAuthorized] = useState(false);
+
   const [activeTab, setActiveTab] = useState("communities");
   const [items, setItems] = useState([]);
   const [reports, setReports] = useState([]);
-  const [settings, setSettings] = useState(DEFAULT_SITE_SETTINS);
+  const [settings, setSettings] = useState(DEFAULT_SITE_SETTINGS);
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [search, setSearch] = useState("");
@@ -77,12 +76,12 @@ export default function AdminPage() {
     setTimeout(() => setStatusMsg(""), 3000);
   };
 
-  const loadAll = async () => {
+  const loadAll = async (tokenToUse = idToken) => {
     setLoading(true);
     const [fbItems, siteData, reportData] = await Promise.all([
       fetchFirebaseCommunities(),
       fetchSiteSettings(),
-      fetchBrokenLinkReports(),
+      fetchBrokenLinkReportsAuth(tokenToUse),
     ]);
     setItems(fbItems);
     setSettings(siteData);
@@ -91,19 +90,31 @@ export default function AdminPage() {
   };
 
   useEffect(() => {
-    if (authorized) loadAll();
-  }, [authorized]);
+    if (authorized && idToken) loadAll(idToken);
+  }, [authorized, idToken]);
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
-    if (pin === ADMIN_PIN) setAuthorized(true);
-    else alert("Hatalı şifre!");
+    setLoginError("");
+    const res = await signInAdmin(email.trim(), password);
+    if (res.ok) {
+      setIdToken(res.idToken);
+      setAuthorized(true);
+    } else {
+      setLoginError("E-posta veya şifre hatalı.");
+    }
+  };
+
+  const handleLogout = () => {
+    setAuthorized(false);
+    setIdToken("");
+    setPassword("");
   };
 
   const handleSaveSettings = async (e) => {
     e.preventDefault();
-    const ok = await saveSiteSettings(settings);
-    showToast(ok ? "Site ayarları kaydedildi!" : "Kaydetme hatası!");
+    const ok = await saveSiteSettingsAuth(settings, idToken);
+    showToast(ok ? "Ayarlar kaydedildi!" : "Kaydetme hatası! Yetkinizi kontrol edin.");
   };
 
   const handleEditStart = (item) => {
@@ -174,41 +185,61 @@ export default function AdminPage() {
     };
 
     if (editingItem) {
-      await updateFirebaseCommunity(editingItem.id, payload);
-      setItems((prev) =>
-        prev.map((c) => (c.id === editingItem.id ? payload : c))
-      );
-      showToast("Topluluk güncellendi!");
+      const ok = await updateFirebaseCommunityAuth(editingItem.id, payload, idToken);
+      if (ok) {
+        setItems((prev) =>
+          prev.map((c) => (c.id === editingItem.id ? payload : c))
+        );
+        showToast("Topluluk güncellendi!");
+      } else {
+        showToast("Güncelleme hatası!");
+      }
     } else {
-      await addFirebaseCommunity(payload);
-      setItems((prev) => [payload, ...prev]);
-      showToast("Yeni topluluk eklendi!");
+      const ok = await addFirebaseCommunityAuth(payload, idToken);
+      if (ok) {
+        setItems((prev) => [payload, ...prev]);
+        showToast("Yeni topluluk eklendi!");
+      } else {
+        showToast("Ekleme hatası!");
+      }
     }
     setActiveTab("communities");
   };
 
   const handleDelete = async (id) => {
     if (!confirm("Bu topluluğu kalıcı olarak silmek istiyor musun?")) return;
-    await deleteFirebaseCommunity(id);
-    setItems((prev) => prev.filter((item) => item.id !== id));
-    showToast("Topluluk silindi.");
+    const ok = await deleteFirebaseCommunityAuth(id, idToken);
+    if (ok) {
+      setItems((prev) => prev.filter((item) => item.id !== id));
+      showToast("Topluluk silindi.");
+    } else {
+      showToast("Silme hatası!");
+    }
   };
 
   const handleToggle = async (item, field) => {
     const currentVal = field === "approved" ? item.approved !== false : Boolean(item[field]);
     const nextVal = !currentVal;
-    await updateFirebaseCommunity(item.id, { [field]: nextVal });
-    setItems((prev) =>
-      prev.map((c) => (c.id === item.id ? { ...c, [field]: nextVal } : c))
-    );
-    showToast("Durum güncellendi.");
+    const ok = await updateFirebaseCommunityAuth(item.id, { [field]: nextVal }, idToken);
+    if (ok) {
+      setItems((prev) =>
+        prev.map((c) => (c.id === item.id ? { ...c, [field]: nextVal } : c))
+      );
+      showToast("Durum güncellendi.");
+    } else {
+      showToast("Güncelleme hatası!");
+    }
   };
 
   const handleDeleteReport = async (id) => {
     if (!confirm("Bu bildirimi çözüldü olarak işaretleyip silmek istiyor musun?")) return;
-    await deleteBrokenLinkReport(id);
-    setReports((prev) => prev.filter((r) => r.id !== id));
-    showToast("Bildirim silindi.");
+    const ok = await deleteBrokenLinkReportAuth(id, idToken);
+    if (ok) {
+      setReports((prev) => prev.filter((r) => r.id !== id));
+      showToast("Bildirim silindi.");
+    } else {
+      showToast("Silme hatası!");
+    }
   };
 
   const filteredItems = items.filter((item) => {
@@ -233,18 +264,30 @@ export default function AdminPage() {
           </div>
           <h1 className="text-xl font-bold text-white">COMMUNIFY Admin</h1>
           <p className="text-xs text-slate-400">
-            Tüm siteye müdahale etmek için şifrenizi girin.
+            Firebase hesabınızla güvenli giriş yapın.
           </p>
           <input
-            type="password"
-            value={pin}
-            onChange={(e) => setPin(e.target.value)}
-            placeholder="Şifre"
-            className="w-full rounded-xl bg-slate-900 border border-white/10 px-4 py-3 text-sm text-white text-center focus:outline-none focus:border-amber-400"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="Admin E-posta"
+            required
+            className="w-full rounded-xl bg-slate-900 border border-white/10 px-4 py-3 text-sm text-white focus:outline-none focus:border-amber-400"
           />
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Şifre"
+            required
+            className="w-full rounded-xl bg-slate-900 border border-white/10 px-4 py-3 text-sm text-white focus:outline-none focus:border-amber-400"
+          />
+          {loginError && (
+            <p className="text-xs text-rose-400">{loginError}</p>
+          )}
           <button
             type="submit"
-            className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm"
+            className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm hover:opacity-90 transition"
           >
             Giriş Yap
           </button>
@@ -265,7 +308,7 @@ export default function AdminPage() {
               {items.length} topluluk • {reports.length} kırık link bildirimi
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={handleNewStart}
               className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-xs"
@@ -278,6 +321,12 @@ export default function AdminPage() {
             >
               ← Siteyi Gör
             </Link>
+            <button
+              onClick={handleLogout}
+              className="px-3.5 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs hover:bg-rose-500/25"
+            >
+              Çıkış
+            </button>
           </div>
         </div>
 
@@ -294,10 +343,10 @@ export default function AdminPage() {
               id: "reports",
               label: `Raporlar${reports.length > 0 ? ` (${reports.length})` : ""}`,
             },
+            { id: "ads", label: "Reklam Banner" },
             { id: "general", label: "Site Metinleri & Marka" },
             { id: "announcement", label: "Duyuru Bandı" },
             { id: "seo", label: "SEO & İstatistikler" },
-            { id: "ads", label: "Reklam Banner" },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -501,6 +550,103 @@ export default function AdminPage() {
               ))
             )}
           </div>
+        )}
+
+        {/* REKLAM BANNER YÖNETİMİ */}
+        {activeTab === "ads" && (
+          <form
+            onSubmit={handleSaveSettings}
+            className="glass-card rounded-2xl p-6 space-y-6 max-w-2xl"
+          >
+            <div>
+              <h2 className="text-lg font-bold">Reklam Banner Yönetimi</h2>
+              <p className="text-xs text-slate-400 mt-1">
+                Aktif ettiğinizde ziyaretçilere görsel banner gösterilir. Pasif
+                olduğunda şık bir reklam alanı kutusu görünür.
+              </p>
+            </div>
+
+            <div className="space-y-3 p-4 rounded-xl bg-white/[0.03] border border-white/10">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-amber-300">
+                  1. Orta Banner (Kartların Üstü)
+                </h3>
+                <label className="flex items-center gap-2 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings.adMiddleActive)}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        adMiddleActive: e.target.checked,
+                      })
+                    }
+                  />
+                  Aktif
+                </label>
+              </div>
+              <input
+                value={settings.adMiddleImage || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, adMiddleImage: e.target.value })
+                }
+                placeholder="Banner Görsel URL (https://...)"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+              <input
+                value={settings.adMiddleLink || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, adMiddleLink: e.target.value })
+                }
+                placeholder="Tıklanınca Gideceği Link (https://...)"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+            </div>
+
+            <div className="space-y-3 p-4 rounded-xl bg-white/[0.03] border border-white/10">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-amber-300">
+                  2. Alt Banner (Kartların Altı)
+                </h3>
+                <label className="flex items-center gap-2 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings.adBottomActive)}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        adBottomActive: e.target.checked,
+                      })
+                    }
+                  />
+                  Aktif
+                </label>
+              </div>
+              <input
+                value={settings.adBottomImage || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, adBottomImage: e.target.value })
+                }
+                placeholder="Banner Görsel URL (https://...)"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+              <input
+                value={settings.adBottomLink || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, adBottomLink: e.target.value })
+                }
+                placeholder="Tıklanınca Gideceği Link (https://...)"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm"
+            >
+              Banner Ayarlarını Kaydet
+            </button>
+          </form>
         )}
 
         {/* EKLE / DÜZENLE FORMU */}
@@ -831,105 +977,6 @@ export default function AdminPage() {
             </button>
           </form>
         )}
-                  {/* REKLAM BANNER YÖNETİMİ */}
-        {activeTab === "ads" && (
-          <form
-            onSubmit={handleSaveSettings}
-            className="glass-card rounded-2xl p-6 space-y-6 max-w-2xl"
-          >
-            <div>
-              <h2 className="text-lg font-bold">Reklam Banner Yönetimi</h2>
-              <p className="text-xs text-slate-400 mt-1">
-                Aktif ettiğinizde ziyaretçilere görsel banner gösterilir. Pasif
-                olduğunda şık bir reklam alanı kutusu görünür.
-              </p>
-            </div>
-
-            {/* Orta Banner */}
-            <div className="space-y-3 p-4 rounded-xl bg-white/[0.03] border border-white/10">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-amber-300">
-                  1. Orta Banner (Kartların Üstü)
-                </h3>
-                <label className="flex items-center gap-2 text-xs cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(settings.adMiddleActive)}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        adMiddleActive: e.target.checked,
-                      })
-                    }
-                  />
-                  Aktif
-                </label>
-              </div>
-              <input
-                value={settings.adMiddleImage || ""}
-                onChange={(e) =>
-                  setSettings({ ...settings, adMiddleImage: e.target.value })
-                }
-                placeholder="Banner Görsel URL (https://...)"
-                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
-              />
-              <input
-                value={settings.adMiddleLink || ""}
-                onChange={(e) =>
-                  setSettings({ ...settings, adMiddleLink: e.target.value })
-                }
-                placeholder="Tıklanınca Gideceği Link (https://...)"
-                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
-              />
-            </div>
-
-            {/* Alt Banner */}
-            <div className="space-y-3 p-4 rounded-xl bg-white/[0.03] border border-white/10">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-amber-300">
-                  2. Alt Banner (Kartların Altı)
-                </h3>
-                <label className="flex items-center gap-2 text-xs cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(settings.adBottomActive)}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        adBottomActive: e.target.checked,
-                      })
-                    }
-                  />
-                  Aktif
-                </label>
-              </div>
-              <input
-                value={settings.adBottomImage || ""}
-                onChange={(e) =>
-                  setSettings({ ...settings, adBottomImage: e.target.value })
-                }
-                placeholder="Banner Görsel URL (https://...)"
-                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
-              />
-              <input
-                value={settings.adBottomLink || ""}
-                onChange={(e) =>
-                  setSettings({ ...settings, adBottomLink: e.target.value })
-                }
-                placeholder="Tıklanınca Gideceği Link (https://...)"
-                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-sm text-white"
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm"
-            >
-              Banner Ayarlarını Kaydet
-            </button>
-          </form>
-        )}
-
       </div>
     </div>
   );
