@@ -18,9 +18,11 @@ const PACKAGES = [
     badge: "★ Vitrin",
     desc: "Üst vitrin alanında öne çıkma, altın çerçeve ve 14 gün görünürlük.",
     accent: "#fbbf24",
-    borderIdle: "rgba(251, 191, 36, 0.35)",
-    glow: "0 0 26px rgba(251, 191, 36, 0.42)",
-    badgeBg: "rgba(251, 191, 36, 0.16)",
+    borderIdle: "rgba(251, 191, 36, 0.55)",
+    glowIdle: "0 0 14px rgba(251, 191, 36, 0.22)",
+    glowActive:
+      "0 0 28px rgba(251, 191, 36, 0.65), inset 0 0 14px rgba(251, 191, 36, 0.14)",
+    badgeBg: "rgba(251, 191, 36, 0.18)",
   },
   {
     id: "kurucu",
@@ -29,9 +31,11 @@ const PACKAGES = [
     badge: "◆ Kurucu",
     desc: "Zümrüt çerçeve, öncelikli sıralama ve 30 gün vitrin desteği.",
     accent: "#34d399",
-    borderIdle: "rgba(52, 211, 153, 0.35)",
-    glow: "0 0 26px rgba(52, 211, 153, 0.42)",
-    badgeBg: "rgba(52, 211, 153, 0.16)",
+    borderIdle: "rgba(52, 211, 153, 0.55)",
+    glowIdle: "0 0 14px rgba(52, 211, 153, 0.22)",
+    glowActive:
+      "0 0 28px rgba(52, 211, 153, 0.65), inset 0 0 14px rgba(52, 211, 153, 0.14)",
+    badgeBg: "rgba(52, 211, 153, 0.18)",
   },
   {
     id: "sponsor",
@@ -40,9 +44,11 @@ const PACKAGES = [
     badge: "Sponsor",
     desc: "Maksimum görünürlük, özel çerçeve ve kampanya duyurusu.",
     accent: "#c084fc",
-    borderIdle: "rgba(192, 132, 252, 0.38)",
-    glow: "0 0 30px rgba(192, 132, 252, 0.52)",
-    badgeBg: "rgba(192, 132, 252, 0.16)",
+    borderIdle: "rgba(192, 132, 252, 0.6)",
+    glowIdle: "0 0 16px rgba(192, 132, 252, 0.26)",
+    glowActive:
+      "0 0 32px rgba(192, 132, 252, 0.72), inset 0 0 16px rgba(192, 132, 252, 0.16)",
+    badgeBg: "rgba(192, 132, 252, 0.18)",
   },
 ];
 
@@ -274,7 +280,7 @@ export default function AdsPage() {
           </div>
         </div>
 
-        {/* Paket Seçimi (Kendi Renginde Çerçeveli) */}
+        {/* Paket Seçimi (Kendi Renginde Çerçeveli ve Parlamalı) */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 overflow-visible">
           {PACKAGES.map((pkg) => {
             const active = form.tier === pkg.id;
@@ -288,7 +294,7 @@ export default function AdsPage() {
                   border: active
                     ? `2px solid ${pkg.accent}`
                     : `1px solid ${pkg.borderIdle}`,
-                  boxShadow: active ? pkg.glow : "none",
+                  boxShadow: active ? pkg.glowActive : pkg.glowIdle,
                 }}
                 className="text-left rounded-3xl p-5 transition space-y-2 overflow-visible"
               >
@@ -316,15 +322,15 @@ export default function AdsPage() {
           })}
         </div>
 
-        {/* Başvuru Formu */}
+        {/* Başvuru Formu (Sade Çerçeve, Kart Parlaması Karışmaz) */}
         <form
           onSubmit={handleSubmit}
           style={{
             backgroundColor: "#0B0F1A",
-            border: `2px solid ${selectedPkg.accent}`,
-            boxShadow: selectedPkg.glow,
+            border: "1px solid rgba(255, 255, 255, 0.14)",
+            boxShadow: "none",
           }}
-          className="rounded-3xl p-6 space-y-4 transition"
+          className="rounded-3xl p-6 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-bold">Vitrin Başvuru Formu</h2>
