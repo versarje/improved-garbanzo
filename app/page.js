@@ -514,11 +514,14 @@ export default function HomePage() {
 
                 <div className="pt-3 border-t border-white/10 flex items-center justify-between">
                   <a
-                    href={item.link}
-                    className="text-xs font-semibold text-amber-300 hover:text-amber-200 transition"
-                  >
-                    Katıl / İncele →
-                  </a>
+  href={item.link}
+  target="_blank"
+  rel="noopener noreferrer"
+  className="text-xs font-semibold text-amber-300 hover:text-amber-200 transition"
+>
+  Katıl / İncele →
+</a>
+
                   <span className="text-[10px] text-emerald-400/90 bg-emerald-500/10 px-2 py-0.5 rounded">
                     SEO: {item.seoScore}/100
                   </span>
