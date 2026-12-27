@@ -64,6 +64,8 @@ export default function AddCommunityModal({ isOpen, onClose, onAdd }) {
       members: members.trim() || "Yeni Topluluk",
       seoScore: 90,
       verified: false,
+      approved: false,
+      featured: false,
       tags: cleanTags.length ? cleanTags : [`#${category}`],
       desc: desc.trim(),
       color: COLOR_MAP[platform] || "text-amber-300 bg-amber-500/10 border-amber-500/30",
@@ -71,6 +73,7 @@ export default function AddCommunityModal({ isOpen, onClose, onAdd }) {
     };
 
     onAdd(newItem);
+    alert("Topluluğunuz alındı! Yönetici onayından sonra yayına alınacaktır.");
     setName("");
     setMembers("");
     setTags("");
@@ -87,7 +90,7 @@ export default function AddCommunityModal({ isOpen, onClose, onAdd }) {
           <div>
             <h2 className="text-lg font-bold text-white">Topluluk / Kanal Ekle</h2>
             <p className="text-xs text-slate-400">
-              Grubunuzu veya kanalınızı COMMUNIFY dizinine ücretsiz ekleyin.
+              Grubunuz yönetici onayının ardından dizinde yayınlanacaktır.
             </p>
           </div>
           <button
@@ -205,7 +208,7 @@ export default function AddCommunityModal({ isOpen, onClose, onAdd }) {
               type="submit"
               className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold hover:opacity-90"
             >
-              Yayınla
+              Onaya Gönder
             </button>
           </div>
         </form>
