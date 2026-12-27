@@ -209,6 +209,13 @@ export default function HomePage() {
 
       {/* Topluluk Kartları */}
       <main id="kesfet" className="max-w-7xl mx-auto px-4 py-8 w-full flex-1">
+                <AdBanner
+          slot="Üst / Orta Banner"
+          active={settings.adMiddleActive}
+          imageUrl={settings.adMiddleImage}
+          linkUrl={settings.adMiddleLink}
+          alt="COMMUNIFY Sponsorlu Banner"
+        />
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-lg sm:text-xl font-bold text-white">
             Öne Çıkan Topluluklar{" "}
