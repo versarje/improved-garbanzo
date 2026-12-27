@@ -51,7 +51,6 @@ export default function AdminPage() {
   const [statusMsg, setStatusMsg] = useState("");
   const [search, setSearch] = useState("");
 
-  // Düzenleme / Yeni ekleme state
   const [editingItem, setEditingItem] = useState(null);
   const [form, setForm] = useState({
     name: "",
@@ -156,6 +155,7 @@ export default function AdminPage() {
       seoScore: Number(form.seoScore) || 90,
       verified: form.verified,
       featured: form.featured,
+      approved: editingItem ? editingItem.approved !== false : true,
       tags: cleanTags.length ? cleanTags : [`#${form.category}`],
       desc: form.desc.trim(),
       color: COLOR_MAP[form.platform] || "text-amber-300 bg-amber-500/10 border-amber-500/30",
@@ -186,7 +186,8 @@ export default function AdminPage() {
   };
 
   const handleToggle = async (item, field) => {
-    const nextVal = !item[field];
+    const currentVal = field === "approved" ? item.approved !== false : Boolean(item[field]);
+    const nextVal = !currentVal;
     await updateFirebaseCommunity(item.id, { [field]: nextVal });
     setItems((prev) =>
       prev.map((c) => (c.id === item.id ? { ...c, [field]: nextVal } : c))
@@ -239,7 +240,6 @@ export default function AdminPage() {
   return (
     <div className="min-h-screen bg-[#07090F] text-white p-4 sm:p-6">
       <div className="max-w-6xl mx-auto">
-        {/* Üst Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold">
@@ -265,14 +265,12 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* Bildirim */}
         {statusMsg && (
           <div className="mb-4 px-4 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
             ✓ {statusMsg}
           </div>
         )}
 
-        {/* Sekmeler */}
         <div className="flex flex-wrap gap-2 mb-6 border-b border-white/10 pb-3">
           {[
             { id: "communities", label: "Topluluklar" },
@@ -294,7 +292,6 @@ export default function AdminPage() {
           ))}
         </div>
 
-        {/* SEKME 1: TOPLULUK LİSTESİ */}
         {activeTab === "communities" && (
           <div className="space-y-4">
             <input
@@ -311,7 +308,7 @@ export default function AdminPage() {
               </div>
             ) : filteredItems.length === 0 ? (
               <div className="glass-card rounded-2xl p-8 text-center text-slate-400 text-sm">
-                Kayıtlı topluluk bulunamadı. Sağ üstten &quot;+ Yeni Ekle&quot; butonunu kullanabilirsin.
+                Kayıtlı topluluk bulunamadı.
               </div>
             ) : (
               <div className="space-y-3">
@@ -333,6 +330,11 @@ export default function AdminPage() {
                         <span className="text-xs text-slate-400">
                           SEO: {item.seoScore || 90}
                         </span>
+                        {item.approved === false && (
+                          <span className="text-[10px] text-rose-300 bg-rose-500/15 px-2 py-0.5 rounded-full">
+                            ⏳ Onay Bekliyor
+                          </span>
+                        )}
                         {item.verified && (
                           <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
                             ✓ Doğrulanmış
@@ -340,7 +342,7 @@ export default function AdminPage() {
                         )}
                         {item.featured && (
                           <span className="text-[10px] text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full">
-                            ★ Öne Çıkan
+                            ★ VİTRİN
                           </span>
                         )}
                       </div>
@@ -357,6 +359,16 @@ export default function AdminPage() {
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
+                        onClick={() => handleToggle(item, "approved")}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs border ${
+                          item.approved === false
+                            ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                            : "bg-white/5 text-slate-300 border-white/10"
+                        }`}
+                      >
+                        {item.approved === false ? "✓ Yayına Al" : "Gizle"}
+                      </button>
+                      <button
                         onClick={() => handleToggle(item, "featured")}
                         className={`px-2.5 py-1.5 rounded-lg text-xs border ${
                           item.featured
@@ -364,7 +376,7 @@ export default function AdminPage() {
                             : "bg-white/5 text-slate-300 border-white/10"
                         }`}
                       >
-                        ★ {item.featured ? "Vitrinde" : "Öne Çıkar"}
+                        ★ {item.featured ? "Vitrinde" : "Vitrine Al"}
                       </button>
                       <button
                         onClick={() => handleToggle(item, "verified")}
@@ -396,7 +408,6 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* SEKME 2: TOPLULUK EKLE / DÜZENLE FORMU */}
         {activeTab === "form" && (
           <form
             onSubmit={handleSaveCommunity}
@@ -502,7 +513,7 @@ export default function AdminPage() {
                   checked={form.featured}
                   onChange={(e) => setForm({ ...form, featured: e.target.checked })}
                 />
-                ★ Sponsorlu / Öne Çıkan
+                ★ VİTRİN (Öne Çıkan)
               </label>
             </div>
 
@@ -524,7 +535,6 @@ export default function AdminPage() {
           </form>
         )}
 
-        {/* SEKME 3: GENEL METİNLER */}
         {activeTab === "general" && (
           <form
             onSubmit={handleSaveSettings}
@@ -615,13 +625,12 @@ export default function AdminPage() {
           </form>
         )}
 
-        {/* SEKME 4: DUYURU BANDI */}
         {activeTab === "announcement" && (
           <form
             onSubmit={handleSaveSettings}
             className="glass-card rounded-2xl p-6 space-y-4 max-w-2xl"
           >
-            <h2 className="text-lg font-bold">Üst Duyuru / Reklam Bandı</h2>
+            <h2 className="text-lg font-bold">Duyuru Bandı</h2>
             <label className="flex items-center gap-2 text-sm cursor-pointer">
               <input
                 type="checkbox"
@@ -666,7 +675,6 @@ export default function AdminPage() {
           </form>
         )}
 
-        {/* SEKME 5: SEO & İSTATİSTİKLER */}
         {activeTab === "seo" && (
           <form
             onSubmit={handleSaveSettings}
