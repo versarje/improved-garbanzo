@@ -58,6 +58,37 @@ function calculateAge(birthDateStr) {
   return age;
 }
 
+function resolveCardTier(item = {}) {
+  const raw = String(item?.tier || item?.frame || item?.package || "")
+    .trim()
+    .toLowerCase();
+
+  if (raw === "sponsor" || raw === "mor" || raw === "purple") return "sponsor";
+  if (
+    raw === "kurucu" ||
+    raw === "elmas" ||
+    raw === "diamond" ||
+    raw === "zumrut" ||
+    raw === "zümrüt" ||
+    raw === "emerald"
+  ) {
+    return "kurucu";
+  }
+  if (
+    raw === "vitrin" ||
+    raw === "altin" ||
+    raw === "altın" ||
+    raw === "gold" ||
+    raw === "featured"
+  ) {
+    return "vitrin";
+  }
+  if (isVitrinActive(item) || item?.featured || item?.selected) {
+    return "vitrin";
+  }
+  return "normal";
+}
+
 const COLOR_MAP = {
   WhatsApp: "text-emerald-400 bg-emerald-500/10 border-emerald-500/30",
   Telegram: "text-sky-400 bg-sky-500/10 border-sky-500/30",
@@ -246,7 +277,7 @@ export default function HomePage() {
   const filteredCommunities = approvedCommunities
     .filter((item) => {
       if (onlyVerified && !item.verified) return false;
-      if (onlyFeatured && !isVitrinActive(item)) return false;
+      if (onlyFeatured && !isVitrinActive(item) && !item.selected) return false;
       if (selectedPlatform !== "Hepsi" && item.platform !== selectedPlatform)
         return false;
       if (searchQuery.trim()) {
@@ -263,8 +294,8 @@ export default function HomePage() {
     })
     .sort((a, b) => {
       if (sortBy === "featured") {
-        const av = isVitrinActive(a);
-        const bv = isVitrinActive(b);
+        const av = isVitrinActive(a) || Boolean(a.selected);
+        const bv = isVitrinActive(b) || Boolean(b.selected);
         if (av !== bv) return av ? -1 : 1;
         return (b.id || 0) - (a.id || 0);
       }
@@ -423,8 +454,10 @@ export default function HomePage() {
     }
   };
 
+  const contactEmail = settings.contactEmail || "iletisim@communify.tr";
+
   return (
-<div className="min-h-screen bg-[#07090F] text-white pb-20 overflow-x-hidden w-full">
+    <div className="min-h-screen bg-[#07090F] text-white pb-20 overflow-x-hidden w-full">
       {/* Duyuru Bandı */}
       {settings.announcementActive && settings.announcementText && (
         <div className="bg-amber-400 text-slate-950 text-xs font-bold py-2 px-4 text-center">
@@ -687,16 +720,7 @@ export default function HomePage() {
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">
               {visibleItems.map((item) => {
-                const vitrinOn = isVitrinActive(item);
-                const activeTier =
-                  item.tier === "sponsor" ||
-                  item.tier === "kurucu" ||
-                  item.tier === "vitrin"
-                    ? item.tier
-                    : vitrinOn
-                    ? "vitrin"
-                    : "normal";
-
+                const activeTier = resolveCardTier(item);
                 const tierClass = TIER_STYLES[activeTier] || TIER_STYLES.normal;
 
                 return (
@@ -713,7 +737,7 @@ export default function HomePage() {
                     )}
                     {activeTier === "kurucu" && (
                       <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full text-[9px] font-black tracking-wider bg-emerald-400 text-slate-950 border border-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.55)] whitespace-nowrap z-10">
-                        {settings.labelKurucu || "KURUCU • ZÜMRÜT ÇERÇEVE"}
+                        {settings.labelKurucu || "ELMAS / KURUCU • ZÜMRÜT ÇERÇEVE"}
                       </span>
                     )}
                     {activeTier === "vitrin" && (
@@ -897,6 +921,14 @@ export default function HomePage() {
           </Link>
         </div>
         <p>{settings.footerText || "© 2026 COMMUNIFY. Tüm hakları saklıdır."}</p>
+        <p>
+          <a
+            href={`mailto:${contactEmail}`}
+            className="text-amber-300 hover:underline break-all"
+          >
+            {contactEmail}
+          </a>
+        </p>
       </footer>
 
       {/* Sabit Alt Sponsor / Günün Tavsiyesi Barı (Admin Panelinden Yönetilir) */}
