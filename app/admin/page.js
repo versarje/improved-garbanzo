@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { PLATFORMS } from "../../data/communities";
 import {
@@ -14,7 +14,12 @@ import {
   deleteFirebaseCommunity,
   signInUser,
 } from "../../lib/firebase";
-import { RULE_BADGES, isVitrinActive, TIER_STYLES } from "../../lib/helpers";
+import {
+  RULE_BADGES,
+  isVitrinActive,
+  isLinkSafe,
+  TIER_STYLES,
+} from "../../lib/helpers";
 import PlatformIcon from "../components/PlatformIcon";
 
 const DB_URL = FIREBASE_CONFIG.databaseURL.replace(/\/+$/, "");
@@ -30,6 +35,25 @@ function makeSlug(text = "") {
     .replace(/ü/g, "u")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
+}
+
+function normalizeLink(url = "") {
+  return String(url)
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/^www\./, "")
+    .replace(/\/+$/, "");
+}
+
+function getDaysLeft(dateStr) {
+  if (!dateStr) return null;
+  const target = new Date(dateStr);
+  if (isNaN(target.getTime())) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  target.setHours(0, 0, 0, 0);
+  return Math.ceil((target - today) / (1000 * 60 * 60 * 24));
 }
 
 const COLOR_PRESETS = [
@@ -76,9 +100,25 @@ export default function AdminPage() {
     pagePrivacy: "",
     pageAdsInfo: "",
     customCategories: "Teknoloji, Sohbet, Oyun, Eğitim, Finans, Müzik, Spor",
+    // Bakım Modu & Güvenlik
+    maintenanceMode: false,
+    maintenanceText:
+      "Sitemizde kısa bir bakım çalışması yapıyoruz. Çok yakında tekrar yayındayız.",
+    blacklistWords: "",
+    blacklistDomains: "",
+    blacklistEmails: "",
+    // Meta SEO & Doğrulama
+    seoTitle: "COMMUNIFY — En İyi Topluluk, Grup ve Kanalları Keşfet",
+    seoDescription:
+      "WhatsApp, Telegram, Discord, Slack, Reddit ve daha fazlasında güncel, aktif ve doğrulanmış topluluklara tek merkezden ulaş.",
+    seoOgImage: "",
+    googleVerifyCode: "",
   });
   const [logs, setLogs] = useState([]);
   const [messages, setMessages] = useState([]);
+  const [reports, setReports] = useState([]);
+  const [searchTerms, setSearchTerms] = useState([]);
+  const [lastSync, setLastSync] = useState("");
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
 
@@ -88,6 +128,10 @@ export default function AdminPage() {
   const [search, setSearch] = useState("");
   const [userSearch, setUserSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState([]);
+
+  // Import ref
+  const importJsonRef = useRef(null);
+  const importCsvRef = useRef(null);
 
   // Modallar
   const [editing, setEditing] = useState(null);
@@ -130,38 +174,20 @@ export default function AdminPage() {
     }
   }, [adminUser]);
 
-  async function loadUsers(idToken) {
+  async function loadNodeList(nodeName, idToken) {
     try {
       const auth = idToken ? `?auth=${idToken}` : "";
-      const res = await fetch(`${DB_URL}/users.json${auth}`, {
+      const res = await fetch(`${DB_URL}/${nodeName}.json${auth}`, {
         cache: "no-store",
       });
       if (!res.ok) return [];
       const data = await res.json();
       if (!data) return [];
-      return Object.entries(data).map(([uid, val]) => ({
-        uid,
-        ...(val || {}),
+      return Object.entries(data).map(([k, v]) => ({
+        _k: k,
+        uid: k,
+        ...(v || {}),
       }));
-    } catch {
-      return [];
-    }
-  }
-
-  async function loadMessages(idToken) {
-    try {
-      const auth = idToken ? `?auth=${idToken}` : "";
-      const res = await fetch(`${DB_URL}/messages.json${auth}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) return [];
-      const data = await res.json();
-      if (!data) return [];
-      return Object.entries(data)
-        .map(([k, v]) => ({ _k: k, ...(v || {}) }))
-        .sort((a, b) =>
-          String(b.date || "").localeCompare(String(a.date || ""))
-        );
     } catch {
       return [];
     }
@@ -169,28 +195,13 @@ export default function AdminPage() {
 
   async function loadLogs(idToken) {
     try {
-      const auth = idToken ? `?auth=${idToken}` : "";
-      const [res1, res2] = await Promise.all([
-        fetch(`${DB_URL}/logs.json${auth}`, { cache: "no-store" }),
-        fetch(`${DB_URL}/user_logs.json${auth}`, { cache: "no-store" }),
+      const [d1, d2] = await Promise.all([
+        loadNodeList("logs", idToken),
+        loadNodeList("user_logs", idToken),
       ]);
-      const d1 = res1.ok ? await res1.json() : null;
-      const d2 = res2.ok ? await res2.json() : null;
       const merged = [
-        ...(d1
-          ? Object.entries(d1).map(([k, v]) => ({
-              _k: k,
-              _node: "logs",
-              ...v,
-            }))
-          : []),
-        ...(d2
-          ? Object.entries(d2).map(([k, v]) => ({
-              _k: k,
-              _node: "user_logs",
-              ...v,
-            }))
-          : []),
+        ...d1.map((x) => ({ ...x, _node: "logs" })),
+        ...d2.map((x) => ({ ...x, _node: "user_logs" })),
       ];
       merged.sort((a, b) =>
         String(b.isoTime || b.date || "").localeCompare(
@@ -206,13 +217,16 @@ export default function AdminPage() {
   async function loadAll() {
     setLoading(true);
     try {
-      const [list, site, usrList, logList, msgList] = await Promise.all([
-        fetchFirebaseCommunities(),
-        fetchSiteSettings(),
-        loadUsers(adminUser?.idToken),
-        loadLogs(adminUser?.idToken),
-        loadMessages(adminUser?.idToken),
-      ]);
+      const [list, site, usrList, logList, msgList, repList, srchList] =
+        await Promise.all([
+          fetchFirebaseCommunities(),
+          fetchSiteSettings(),
+          loadNodeList("users", adminUser?.idToken),
+          loadLogs(adminUser?.idToken),
+          loadNodeList("messages", adminUser?.idToken),
+          loadNodeList("reports", adminUser?.idToken),
+          loadNodeList("search_stats", adminUser?.idToken),
+        ]);
       setCommunities(list);
       setSettings((prev) => ({
         ...prev,
@@ -221,7 +235,20 @@ export default function AdminPage() {
       }));
       setUsers(usrList);
       setLogs(logList);
-      setMessages(msgList);
+      setMessages(
+        msgList.sort((a, b) =>
+          String(b.date || "").localeCompare(String(a.date || ""))
+        )
+      );
+      setReports(
+        repList.sort((a, b) =>
+          String(b.date || "").localeCompare(String(a.date || ""))
+        )
+      );
+      setSearchTerms(
+        srchList.sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0))
+      );
+      setLastSync(new Date().toLocaleTimeString("tr-TR"));
     } catch (err) {
       notify("Veri çekme hatası: " + (err?.message || "Bilinmeyen hata"));
     }
@@ -267,6 +294,8 @@ export default function AdminPage() {
       settings,
       logs,
       messages,
+      reports,
+      searchTerms,
     };
     const blob = new Blob([JSON.stringify(backup, null, 2)], {
       type: "application/json",
@@ -314,6 +343,103 @@ export default function AdminPage() {
     a.click();
     URL.revokeObjectURL(url);
     notify("✓ CSV dışa aktarıldı.");
+  };
+
+  // JSON YEDEKTEN GERİ YÜKLEME (RESTORE)
+  const handleImportJSON = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (!parsed.communities && !parsed.settings) {
+        alert("Geçerli bir COMMUNIFY yedek dosyası değil.");
+        return;
+      }
+      if (
+        !confirm(
+          "Seçilen JSON dosyasındaki topluluk ve ayar verileri Firebase'e geri yüklenecek. Devam edilsin mi?"
+        )
+      )
+        return;
+
+      const auth = adminUser?.idToken ? `?auth=${adminUser.idToken}` : "";
+      if (Array.isArray(parsed.communities)) {
+        const obj = {};
+        parsed.communities.forEach((c) => {
+          const k = c._fbKey || c.id || Date.now();
+          obj[k] = { ...c };
+          delete obj[k]._fbKey;
+        });
+        await fetch(`${DB_URL}/communities.json${auth}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(obj),
+        });
+      }
+      if (parsed.settings) {
+        await saveSiteSettings(parsed.settings, adminUser?.idToken);
+      }
+      await loadAll();
+      notify("✓ JSON yedeği başarıyla geri yüklendi!");
+    } catch (err) {
+      alert("JSON okuma hatası: " + (err?.message || "Bilinmeyen hata"));
+    }
+    e.target.value = "";
+  };
+
+  // TOPLU CSV İÇE AKTARMA
+  const handleImportCSV = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const lines = text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length < 2) {
+        alert("CSV dosyasında eklenecek satır bulunamadı.");
+        return;
+      }
+      let added = 0;
+      for (let i = 1; i < lines.length; i++) {
+        const cols = lines[i].split(",").map((c) => c.replace(/^"|"$/g, "").trim());
+        const name = cols[1] || cols[0];
+        const platform = cols[2] || "Telegram";
+        const category = cols[3] || "Genel";
+        const members = cols[4] || "";
+        const link = cols[9] || cols[5] || "";
+        if (!name || !link) continue;
+        const payload = {
+          id: Date.now() + i,
+          slug: makeSlug(name),
+          name,
+          platform,
+          category,
+          members,
+          link: link.startsWith("http") ? link : `https://${link}`,
+          desc: "",
+          seoScore: 90,
+          verified: false,
+          approved: true,
+          tier: "normal",
+          featured: false,
+          ownerEmail: adminUser?.email || "admin-import",
+          tags: [`#${category}`],
+          badges: [],
+          clicks: 0,
+          copies: 0,
+        };
+        const ok = await addFirebaseCommunity(payload, adminUser?.idToken);
+        if (ok) added++;
+      }
+      await loadAll();
+      notify(`✓ CSV içe aktarıldı: ${added} topluluk eklendi.`);
+    } catch (err) {
+      alert("CSV aktarma hatası: " + (err?.message || "Bilinmeyen hata"));
+    }
+    e.target.value = "";
   };
 
   // TOPLULUK GÜNCELLEME & SİLME
@@ -594,7 +720,7 @@ export default function AdminPage() {
     notify("✓ Tüm loglar temizlendi.");
   };
 
-  // MESAJ SİLME
+  // MESAJ & RAPOR SİLME
   const handleDeleteMessage = async (m) => {
     const auth = adminUser?.idToken ? `?auth=${adminUser.idToken}` : "";
     const res = await fetch(`${DB_URL}/messages/${m._k}.json${auth}`, {
@@ -603,6 +729,17 @@ export default function AdminPage() {
     if (res.ok) {
       setMessages((prev) => prev.filter((x) => x._k !== m._k));
       notify("Mesaj silindi.");
+    }
+  };
+
+  const handleDeleteReport = async (r) => {
+    const auth = adminUser?.idToken ? `?auth=${adminUser.idToken}` : "";
+    const res = await fetch(`${DB_URL}/reports/${r._k}.json${auth}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setReports((prev) => prev.filter((x) => x._k !== r._k));
+      notify("Şikayet kaydı kapatıldı.");
     }
   };
 
@@ -663,6 +800,7 @@ export default function AdminPage() {
     );
   }
 
+  // HESAPLAMALAR & BAKIM TARAMALARI
   const pendingCount = communities.filter((c) => c.approved === false).length;
   const approvedCount = communities.filter((c) => c.approved !== false).length;
   const vitrinCount = communities.filter(isVitrinActive).length;
@@ -675,11 +813,46 @@ export default function AdminPage() {
     0
   );
 
+  // Süresi dolmuş veya bitmesine <= 3 gün kalmış vitrinler
+  const expiringVitrins = communities.filter((c) => {
+    const days = getDaysLeft(c.vitrinUntil);
+    return days !== null && days <= 3 && c.tier && c.tier !== "normal";
+  });
+
+  // Şüpheli / Kırık Linkler
+  const brokenLinks = communities.filter(
+    (c) => !c.link || !isLinkSafe(c.link)
+  );
+
+  // Mükerrer (Duplicate) Kayıtlar
+  const linkMap = {};
+  communities.forEach((c) => {
+    const nl = normalizeLink(c.link);
+    if (!nl) return;
+    if (!linkMap[nl]) linkMap[nl] = [];
+    linkMap[nl].push(c);
+  });
+  const duplicateGroups = Object.entries(linkMap).filter(
+    ([, arr]) => arr.length > 1
+  );
+
+  // Yaklaşık DB boyutu (KB)
+  const dbSizeKB = (
+    new Blob([
+      JSON.stringify({ communities, users, settings, logs, messages, reports }),
+    ]).size / 1024
+  ).toFixed(1);
+
   const filtered = communities
     .filter((item) => {
       if (filterStatus === "pending" && item.approved !== false) return false;
       if (filterStatus === "approved" && item.approved === false) return false;
       if (filterStatus === "vitrin" && !isVitrinActive(item)) return false;
+      if (filterStatus === "expiring") {
+        const d = getDaysLeft(item.vitrinUntil);
+        if (d === null || d > 3 || !item.tier || item.tier === "normal")
+          return false;
+      }
       if (filterPlatform !== "Hepsi" && item.platform !== filterPlatform)
         return false;
       if (search.trim()) {
@@ -713,7 +886,7 @@ export default function AdminPage() {
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-[#07090F] text-white p-4 sm:p-6 pb-20">
       <div className="max-w-6xl mx-auto space-y-6">
-        {/* Üst Başlık */}
+        {/* Üst Başlık & Yedek / Import Araçları */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <Link href="/" className="text-xs text-amber-300 hover:underline">
@@ -722,9 +895,26 @@ export default function AdminPage() {
             <h1 className="text-2xl sm:text-3xl font-extrabold mt-1">
               Tam Kontrol Yönetim Paneli
             </h1>
-            <p className="text-xs text-slate-400 break-all">{adminUser.email}</p>
+            <p className="text-[11px] text-slate-400 break-all">
+              {adminUser.email} • Son Senk: {lastSync || "-"} • Veri Boyutu: ~
+              {dbSizeKB} KB
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={importJsonRef}
+              type="file"
+              accept=".json"
+              onChange={handleImportJSON}
+              className="hidden"
+            />
+            <input
+              ref={importCsvRef}
+              type="file"
+              accept=".csv"
+              onChange={handleImportCSV}
+              className="hidden"
+            />
             <button
               onClick={handleExportJSON}
               className="px-3 py-2 rounded-xl bg-sky-500/15 border border-sky-400/30 text-xs text-sky-300"
@@ -732,10 +922,22 @@ export default function AdminPage() {
               JSON Yedek
             </button>
             <button
+              onClick={() => importJsonRef.current?.click()}
+              className="px-3 py-2 rounded-xl bg-indigo-500/15 border border-indigo-400/30 text-xs text-indigo-300"
+            >
+              JSON Geri Yükle
+            </button>
+            <button
               onClick={handleExportCSV}
               className="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-xs text-emerald-300"
             >
               CSV İndir
+            </button>
+            <button
+              onClick={() => importCsvRef.current?.click()}
+              className="px-3 py-2 rounded-xl bg-teal-500/15 border border-teal-400/30 text-xs text-teal-300"
+            >
+              CSV İçe Aktar
             </button>
             <button
               onClick={loadAll}
@@ -758,8 +960,16 @@ export default function AdminPage() {
           </div>
         )}
 
+        {/* Bakım Modu Aktif Uyarısı */}
+        {settings.maintenanceMode && (
+          <div className="p-3 rounded-xl bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs font-bold">
+            ⚠ BAKIM MODU ŞU AN AKTİF — Ziyaretçiler ana sayfada bakım uyarısı
+            görür.
+          </div>
+        )}
+
         {/* Özet Kartlar */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
           <div className="rounded-2xl p-4 bg-[#0B0F1A] border border-white/10">
             <div className="text-2xl font-black">{communities.length}</div>
             <div className="text-[11px] text-slate-400">Toplam Kayıt</div>
@@ -782,7 +992,13 @@ export default function AdminPage() {
             </div>
             <div className="text-[11px] text-slate-400">Aktif Çerçeve</div>
           </div>
-          <div className="rounded-2xl p-4 bg-[#0B0F1A] border border-sky-400/40 col-span-2 sm:col-span-1">
+          <div className="rounded-2xl p-4 bg-[#0B0F1A] border border-rose-400/40">
+            <div className="text-2xl font-black text-rose-300">
+              {expiringVitrins.length}
+            </div>
+            <div className="text-[11px] text-slate-400">Süresi Dolacak</div>
+          </div>
+          <div className="rounded-2xl p-4 bg-[#0B0F1A] border border-sky-400/40">
             <div className="text-2xl font-black text-sky-300">
               {users.length}
             </div>
@@ -795,8 +1011,14 @@ export default function AdminPage() {
           {[
             { id: "communities", label: "Topluluklar" },
             { id: "add", label: "+ Yeni Ekle" },
+            {
+              id: "maintenance",
+              label: `Bakım & Tarama (${brokenLinks.length + duplicateGroups.length})`,
+            },
+            { id: "reports", label: `Şikayetler (${reports.length})` },
             { id: "users", label: `Kullanıcılar (${users.length})` },
             { id: "cms", label: "Site Metinleri & CMS" },
+            { id: "seo", label: "SEO, Güvenlik & Bakım" },
             { id: "pages", label: "Sayfalar & Telegram" },
             { id: "ads", label: "Reklam & Duyuru" },
             { id: "messages", label: `Mesajlar (${messages.length})` },
@@ -847,6 +1069,9 @@ export default function AdminPage() {
                 <option value="pending">Onay Bekleyen ({pendingCount})</option>
                 <option value="approved">Yayında ({approvedCount})</option>
                 <option value="vitrin">Çerçeveli ({vitrinCount})</option>
+                <option value="expiring">
+                  Süresi Dolacak/Dolmuş ({expiringVitrins.length})
+                </option>
               </select>
             </div>
 
@@ -900,6 +1125,7 @@ export default function AdminPage() {
                       : item.featured
                       ? "vitrin"
                       : "normal";
+                  const daysLeft = getDaysLeft(item.vitrinUntil);
 
                   return (
                     <div
@@ -941,6 +1167,15 @@ export default function AdminPage() {
                                   ✓ DOĞRULANMIŞ
                                 </span>
                               )}
+                              {daysLeft !== null &&
+                                activeTier !== "normal" &&
+                                daysLeft <= 3 && (
+                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/25 text-rose-300 font-bold">
+                                    {daysLeft < 0
+                                      ? "SÜRESİ DOLDU"
+                                      : `${daysLeft} GÜN KALDI`}
+                                  </span>
+                                )}
                             </div>
                             <p className="text-[11px] text-slate-400 break-all">
                               {item.platform} • {item.category} • Üye:{" "}
@@ -1202,7 +1437,171 @@ export default function AdminPage() {
           </form>
         )}
 
-        {/* SEKME 3: KULLANICILAR (BAN & ROL DAHİL) */}
+        {/* SEKME 3: BAKIM & TARAMA (KIRIK LİNK, MÜKERRER, SÜRESİ DOLAN) */}
+        {tab === "maintenance" && (
+          <div className="space-y-6">
+            {/* Süresi Dolan Vitrinler */}
+            <div className="rounded-3xl p-5 bg-[#0B0F1A] border border-amber-400/30 space-y-3">
+              <h2 className="text-sm font-bold text-amber-300">
+                Süresi Dolmuş / 3 Gün İçinde Bitecek Vitrinler (
+                {expiringVitrins.length})
+              </h2>
+              {expiringVitrins.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  Süresi dolacak vitrin kaydı yok.
+                </p>
+              ) : (
+                expiringVitrins.map((item) => (
+                  <div
+                    key={item._fbKey || item.id}
+                    className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-white/5 text-xs"
+                  >
+                    <div>
+                      <span className="font-bold">{item.name}</span>{" "}
+                      <span className="text-rose-300">
+                        (Bitiş: {item.vitrinUntil})
+                      </span>
+                    </div>
+                    <button
+                      onClick={() =>
+                        handleQuickUpdate(
+                          item,
+                          { tier: "normal", featured: false },
+                          "Normal çerçeveye düşürüldü"
+                        )
+                      }
+                      className="px-3 py-1 rounded-lg bg-amber-400 text-slate-950 font-bold"
+                    >
+                      Normal&apos;e Düşür
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Şüpheli / Kırık Linkler */}
+            <div className="rounded-3xl p-5 bg-[#0B0F1A] border border-rose-400/30 space-y-3">
+              <h2 className="text-sm font-bold text-rose-300">
+                Şüpheli veya Kırık Linkler ({brokenLinks.length})
+              </h2>
+              {brokenLinks.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  Tüm kayıtlı linkler güvenlik kontrolünden geçti.
+                </p>
+              ) : (
+                brokenLinks.map((item) => (
+                  <div
+                    key={item._fbKey || item.id}
+                    className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-white/5 text-xs"
+                  >
+                    <div className="break-all">
+                      <span className="font-bold">{item.name}</span>:{" "}
+                      <span className="text-slate-400">
+                        {item.link || "Boş"}
+                      </span>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() =>
+                          handleQuickUpdate(
+                            item,
+                            { approved: false },
+                            "Gizlendi"
+                          )
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-white/10"
+                      >
+                        Gizle
+                      </button>
+                      <button
+                        onClick={() => handleDelete(item)}
+                        className="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300"
+                      >
+                        Sil
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Mükerrer Kayıtlar */}
+            <div className="rounded-3xl p-5 bg-[#0B0F1A] border border-sky-400/30 space-y-3">
+              <h2 className="text-sm font-bold text-sky-300">
+                Mükerrer (Duplicate) Link Taraması ({duplicateGroups.length})
+              </h2>
+              {duplicateGroups.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  Aynı davet linkine sahip çift kayıt bulunmadı.
+                </p>
+              ) : (
+                duplicateGroups.map(([link, arr]) => (
+                  <div
+                    key={link}
+                    className="p-3 rounded-xl bg-white/5 space-y-2 text-xs"
+                  >
+                    <div className="text-sky-300 break-all font-bold">
+                      {link} ({arr.length} kopya)
+                    </div>
+                    {arr.map((item) => (
+                      <div
+                        key={item._fbKey || item.id}
+                        className="flex justify-between items-center gap-2 pl-2 border-l border-white/15"
+                      >
+                        <span>
+                          {item.name} ({item.platform})
+                        </span>
+                        <button
+                          onClick={() => handleDelete(item)}
+                          className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300"
+                        >
+                          Sil
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* SEKME 4: ŞİKAYETLER / RAPORLAR */}
+        {tab === "reports" && (
+          <div className="space-y-3">
+            {reports.length === 0 ? (
+              <p className="text-xs text-slate-400">
+                Henüz şikayet veya kırık link bildirimi yok.
+              </p>
+            ) : (
+              reports.map((r) => (
+                <div
+                  key={r._k}
+                  className="rounded-2xl p-4 bg-[#0B0F1A] border border-rose-400/30 text-xs flex justify-between gap-3"
+                >
+                  <div className="space-y-1">
+                    <div className="font-bold text-rose-300">
+                      {r.communityName || r.name || "Topluluk Raporu"} •{" "}
+                      {r.reason || "Bildirim"}
+                    </div>
+                    <p className="text-slate-300">{r.details || r.message || ""}</p>
+                    <p className="text-[10px] text-slate-500">
+                      {r.email || "Anonim"} • {r.date || ""}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => handleDeleteReport(r)}
+                    className="px-2.5 py-1 h-fit rounded-lg bg-emerald-500/20 text-emerald-300 shrink-0"
+                  >
+                    Çözüldü / Sil
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* SEKME 5: KULLANICILAR */}
         {tab === "users" && (
           <div className="space-y-4">
             <input
@@ -1273,7 +1672,7 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* SEKME 4: SİTE METİNLERİ & CMS */}
+        {/* SEKME 6: SİTE METİNLERİ & CMS */}
         {tab === "cms" && (
           <form
             onSubmit={handleSaveSettings}
@@ -1458,7 +1857,120 @@ export default function AdminPage() {
           </form>
         )}
 
-        {/* SEKME 5: STATİK SAYFALAR & TELEGRAM AYARLARI */}
+        {/* SEKME 7: SEO, KARA LİSTE & BAKIM MODU */}
+        {tab === "seo" && (
+          <form
+            onSubmit={handleSaveSettings}
+            className="max-w-2xl rounded-3xl p-6 bg-[#0B0F1A] border border-white/10 space-y-4"
+          >
+            <h2 className="text-lg font-bold">
+              Meta SEO, Kara Liste &amp; Bakım Modu
+            </h2>
+
+            <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 space-y-2">
+              <label className="flex items-center gap-2 text-xs font-bold text-rose-300">
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.maintenanceMode)}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      maintenanceMode: e.target.checked,
+                    })
+                  }
+                />
+                Bakım Modu Aktif (Ana sayfayı geçici kapatır)
+              </label>
+              <textarea
+                rows={2}
+                value={settings.maintenanceText || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, maintenanceText: e.target.value })
+                }
+                placeholder="Bakım modu mesajı..."
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
+              />
+            </div>
+
+            <div className="p-3 rounded-2xl bg-white/5 space-y-2">
+              <div className="text-xs font-bold text-sky-300">
+                Meta SEO &amp; Arama Motoru Ayarları
+              </div>
+              <input
+                value={settings.seoTitle || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, seoTitle: e.target.value })
+                }
+                placeholder="Meta Title"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
+              />
+              <textarea
+                rows={2}
+                value={settings.seoDescription || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, seoDescription: e.target.value })
+                }
+                placeholder="Meta Description"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
+              />
+              <input
+                value={settings.seoOgImage || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, seoOgImage: e.target.value })
+                }
+                placeholder="Open Graph Paylaşım Görseli URL (https://...)"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
+              />
+              <input
+                value={settings.googleVerifyCode || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, googleVerifyCode: e.target.value })
+                }
+                placeholder="Google Search Console Doğrulama Kodu"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
+              />
+            </div>
+
+            <div className="p-3 rounded-2xl bg-white/5 space-y-2">
+              <div className="text-xs font-bold text-amber-300">
+                Kara Liste (Blacklist) — Virgülle Ayır
+              </div>
+              <input
+                value={settings.blacklistWords || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, blacklistWords: e.target.value })
+                }
+                placeholder="Yasaklı kelimeler (ör. bahis, kumar, spam)"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
+              />
+              <input
+                value={settings.blacklistDomains || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, blacklistDomains: e.target.value })
+                }
+                placeholder="Yasaklı domainler (ör. bit.ly, spam.com)"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
+              />
+              <input
+                value={settings.blacklistEmails || ""}
+                onChange={(e) =>
+                  setSettings({ ...settings, blacklistEmails: e.target.value })
+                }
+                placeholder="Yasaklı e-postalar"
+                className="w-full rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 font-bold text-sm"
+            >
+              SEO, Kara Liste &amp; Bakım Ayarlarını Kaydet
+            </button>
+          </form>
+        )}
+
+        {/* SEKME 8: STATİK SAYFALAR & TELEGRAM AYARLARI */}
         {tab === "pages" && (
           <form
             onSubmit={handleSaveSettings}
@@ -1562,7 +2074,7 @@ export default function AdminPage() {
           </form>
         )}
 
-        {/* SEKME 6: REKLAM & DUYURU */}
+        {/* SEKME 9: REKLAM & DUYURU */}
         {tab === "ads" && (
           <form
             onSubmit={handleSaveSettings}
@@ -1727,12 +2239,12 @@ export default function AdminPage() {
           </form>
         )}
 
-        {/* SEKME 7: MESAJ KUTUSU */}
+        {/* SEKME 10: MESAJ KUTUSU */}
         {tab === "messages" && (
           <div className="space-y-3">
             {messages.length === 0 ? (
               <p className="text-xs text-slate-400">
-                Henüz iletişim veya şikayet mesajı yok.
+                Henüz iletişim mesajı yok.
               </p>
             ) : (
               messages.map((m) => (
@@ -1759,7 +2271,7 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* SEKME 8: LOGLAR (TOPLU TEMİZLEME DAHİL) */}
+        {/* SEKME 11: LOGLAR */}
         {tab === "logs" && (
           <div className="space-y-3">
             {logs.length > 0 && (
@@ -1803,9 +2315,9 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* SEKME 9: ANALİTİK */}
+        {/* SEKME 12: ANALİTİK & ARANAN KELİMELER */}
         {tab === "analytics" && (
-          <div className="space-y-4">
+          <div className="space-y-6">
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-2xl p-4 bg-[#0B0F1A] border border-white/10">
                 <div className="text-2xl font-black text-amber-300">
@@ -1824,6 +2336,7 @@ export default function AdminPage() {
                 </div>
               </div>
             </div>
+
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               {platformStats.map((s) => (
                 <div
@@ -1837,6 +2350,29 @@ export default function AdminPage() {
                   </span>
                 </div>
               ))}
+            </div>
+
+            <div className="rounded-3xl p-5 bg-[#0B0F1A] border border-white/10 space-y-3">
+              <h2 className="text-sm font-bold text-amber-300">
+                En Çok Aranan Kelimeler ({searchTerms.length})
+              </h2>
+              {searchTerms.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  Henüz arama istatistiği birikmedi.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {searchTerms.slice(0, 30).map((t) => (
+                    <span
+                      key={t._k}
+                      className="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs"
+                    >
+                      <strong>{t.term || t._k}</strong>{" "}
+                      <span className="text-amber-300">({t.count || 1})</span>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
