@@ -312,18 +312,29 @@ export default function HomePage() {
         onAdd={handleAddCommunity}
       />
 
-      <footer
+            <footer
         id="seo"
         className="border-t border-white/10 bg-[#05070C] mt-12 py-8 px-4"
       >
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <div>{settings.footerText}</div>
-          <div className="flex gap-4">
-            <span>✓ Google Rich Snippets Hazır</span>
-            <span>✓ Hızlı Vercel Altyapısı</span>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link href="/hakkimizda" className="hover:text-amber-300 transition">
+              Hakkımızda
+            </Link>
+            <Link href="/iletisim" className="hover:text-amber-300 transition">
+              İletişim
+            </Link>
+            <Link
+              href="/gizlilik-politikasi"
+              className="hover:text-amber-300 transition"
+            >
+              Gizlilik Politikası
+            </Link>
           </div>
         </div>
       </footer>
+
     </div>
   );
 }
