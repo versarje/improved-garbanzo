@@ -34,8 +34,7 @@ export default function ProfilPage() {
     city: "",
     email: "",
   });
-  const [allCommunities, setAllCommunities] = useState([]);
-  const [tab, setTab] = useState("mine"); // "mine" | "others"
+  const [myCommunities, setMyCommunities] = useState([]);
   const [editing, setEditing] = useState(null);
   const [creatingOpen, setCreatingOpen] = useState(false);
   const [newCommunity, setNewCommunity] = useState(EMPTY_NEW_COMMUNITY);
@@ -49,6 +48,22 @@ export default function ProfilPage() {
   const showMsg = (msg) => {
     setStatus(msg);
     setTimeout(() => setStatus(""), 3000);
+  };
+
+  const isOwner = (item, currentUser = user) => {
+    if (!currentUser || !item) return false;
+    if (currentUser.uid && item.ownerUid && item.ownerUid === currentUser.uid) {
+      return true;
+    }
+    if (
+      currentUser.email &&
+      item.ownerEmail &&
+      String(item.ownerEmail).toLowerCase() ===
+        String(currentUser.email).toLowerCase()
+    ) {
+      return true;
+    }
+    return false;
   };
 
   useEffect(() => {
@@ -107,7 +122,8 @@ export default function ProfilPage() {
           try {
             const list = await fb.fetchFirebaseCommunities();
             if (active && Array.isArray(list)) {
-              setAllCommunities(list.filter(Boolean));
+              const mine = list.filter((item) => isOwner(item, parsed));
+              setMyCommunities(mine);
             }
           } catch (err) {
             if (active) setDebugError(`Liste okuma: ${err?.message || err}`);
@@ -125,32 +141,6 @@ export default function ProfilPage() {
       active = false;
     };
   }, []);
-
-  const isOwner = (item) => {
-    if (!user || !item) return false;
-    if (user.uid && item.ownerUid && item.ownerUid === user.uid) return true;
-    if (
-      user.email &&
-      item.ownerEmail &&
-      String(item.ownerEmail).toLowerCase() === String(user.email).toLowerCase()
-    ) {
-      return true;
-    }
-    return false;
-  };
-
-  const myCommunities = allCommunities.filter(isOwner);
-  const otherCommunities = allCommunities.filter(
-    (item) => item.approved !== false && !isOwner(item)
-  );
-
-  const openNewCommunityModal = (prefillPlatform = "Telegram") => {
-    setNewCommunity({
-      ...EMPTY_NEW_COMMUNITY,
-      platform: prefillPlatform || "Telegram",
-    });
-    setCreatingOpen(true);
-  };
 
   const handleProfileSave = async (e) => {
     e.preventDefault();
@@ -219,7 +209,7 @@ export default function ProfilPage() {
       }
 
       if (ok) {
-        setAllCommunities((prev) =>
+        setMyCommunities((prev) =>
           prev.map((item) =>
             item.id === editing.id ? { ...item, ...updatedData } : item
           )
@@ -258,7 +248,6 @@ export default function ProfilPage() {
     }
   };
 
-  // Kullanıcıya ait sıfırdan yeni grup/kanal ekle
   const handleCreateOwnCommunity = async (e) => {
     e.preventDefault();
     if (!user || creatingCommunity) return;
@@ -328,10 +317,9 @@ export default function ProfilPage() {
         } catch {}
       }
 
-      setAllCommunities((prev) => [payload, ...prev]);
+      setMyCommunities((prev) => [payload, ...prev]);
       setCreatingOpen(false);
       setNewCommunity(EMPTY_NEW_COMMUNITY);
-      setTab("mine");
       showMsg("Yeni grup/kanalınız hesabınıza eklendi (onay bekliyor).");
     } catch {
       showMsg("Kanal eklenirken hata oluştu.");
@@ -364,8 +352,6 @@ export default function ProfilPage() {
     );
   }
 
-  const activeList = tab === "mine" ? myCommunities : otherCommunities;
-
   return (
     <div className="min-h-screen bg-[#07090F] text-white p-4 sm:p-8 pb-20">
       <div className="max-w-4xl mx-auto space-y-8">
@@ -382,7 +368,10 @@ export default function ProfilPage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => openNewCommunityModal("Telegram")}
+              onClick={() => {
+                setNewCommunity(EMPTY_NEW_COMMUNITY);
+                setCreatingOpen(true);
+              }}
               className="px-4 py-2 rounded-xl bg-emerald-400 text-slate-950 text-xs font-bold"
             >
               + Yeni Kanal Ekle
@@ -408,7 +397,6 @@ export default function ProfilPage() {
           </div>
         )}
 
-        {/* Kişisel Bilgiler Formu */}
         <form
           onSubmit={handleProfileSave}
           className="glass-card rounded-3xl p-6 space-y-4 border border-white/10 bg-[#0B0F1A]"
@@ -468,109 +456,61 @@ export default function ProfilPage() {
           </button>
         </form>
 
-        {/* Sekmeler: Benim Grup/Kanallarım vs Diğer Topluluklar */}
         <section className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setTab("mine")}
-              className={`px-4 py-2 rounded-xl text-xs font-bold border transition ${
-                tab === "mine"
-                  ? "bg-amber-400 text-slate-950 border-amber-300"
-                  : "bg-white/5 text-slate-300 border-white/10"
-              }`}
-            >
-              Grup / Kanallarım ({myCommunities.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab("others")}
-              className={`px-4 py-2 rounded-xl text-xs font-bold border transition ${
-                tab === "others"
-                  ? "bg-emerald-400 text-slate-950 border-emerald-300"
-                  : "bg-white/5 text-slate-300 border-white/10"
-              }`}
-            >
-              Diğer Topluluklar ({otherCommunities.length})
-            </button>
-          </div>
+          <h2 className="text-lg font-bold">
+            Grup / Kanallarım ({myCommunities.length})
+          </h2>
 
-          {activeList.length === 0 ? (
+          {myCommunities.length === 0 ? (
             <div className="glass-card rounded-2xl p-6 text-center text-xs text-slate-400 bg-[#0B0F1A] border border-white/10">
-              {tab === "mine"
-                ? "Henüz size ait bir grup veya kanal bulunmuyor."
-                : "Listelenecek başka topluluk bulunmuyor."}
+              Henüz size ait bir grup veya kanal bulunmuyor.
             </div>
           ) : (
             <div className="space-y-3">
-              {activeList.map((item) => {
-                const owner = isOwner(item);
-                return (
-                  <div
-                    key={item._fbKey || item.id}
-                    className="glass-card rounded-2xl p-4 border border-white/10 bg-[#0B0F1A] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-amber-300">
-                        <span>{item.platform}</span>
-                        <span className="text-slate-500">•</span>
-                        <span className="text-slate-400">{item.category}</span>
-                        {owner ? (
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] ${
-                              item.approved === false
-                                ? "bg-amber-500/15 text-amber-300"
-                                : "bg-emerald-500/15 text-emerald-300"
-                            }`}
-                          >
-                            {item.approved === false
-                              ? "Onay Bekliyor"
-                              : "Yayında"}
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] bg-white/5 text-slate-400">
-                            Başka Sahip
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="font-bold text-base text-white truncate">
-                        {item.name}
-                      </h3>
-                      {item.desc && (
-                        <p className="text-xs text-slate-400 line-clamp-1 mt-0.5">
-                          {item.desc}
-                        </p>
-                      )}
+              {myCommunities.map((item) => (
+                <div
+                  key={item._fbKey || item.id}
+                  className="glass-card rounded-2xl p-4 border border-white/10 bg-[#0B0F1A] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-amber-300">
+                      <span>{item.platform}</span>
+                      <span className="text-slate-500">•</span>
+                      <span className="text-slate-400">{item.category}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] ${
+                          item.approved === false
+                            ? "bg-amber-500/15 text-amber-300"
+                            : "bg-emerald-500/15 text-emerald-300"
+                        }`}
+                      >
+                        {item.approved === false ? "Onay Bekliyor" : "Yayında"}
+                      </span>
                     </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      {owner ? (
-                        <button
-                          type="button"
-                          onClick={() => setEditing(item)}
-                          className="px-4 py-2 rounded-xl bg-sky-500/15 text-sky-300 border border-sky-500/30 text-xs font-semibold hover:bg-sky-500/25"
-                        >
-                          Düzenle
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => openNewCommunityModal(item.platform)}
-                          className="px-4 py-2 rounded-xl bg-emerald-400 text-slate-950 text-xs font-bold hover:opacity-90"
-                        >
-                          + Ekle
-                        </button>
-                      )}
-                    </div>
+                    <h3 className="font-bold text-base text-white truncate">
+                      {item.name}
+                    </h3>
+                    {item.desc && (
+                      <p className="text-xs text-slate-400 line-clamp-1 mt-0.5">
+                        {item.desc}
+                      </p>
+                    )}
                   </div>
-                );
-              })}
+
+                  <button
+                    type="button"
+                    onClick={() => setEditing(item)}
+                    className="px-4 py-2 rounded-xl bg-sky-500/15 text-sky-300 border border-sky-500/30 text-xs font-semibold hover:bg-sky-500/25 shrink-0"
+                  >
+                    Düzenle
+                  </button>
+                </div>
+              ))}
             </div>
           )}
         </section>
       </div>
 
-      {/* Yeni Grup / Kanal Ekleme Modalı (Kullanıcıya Ait) */}
       {creatingOpen && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <form
@@ -648,7 +588,6 @@ export default function ProfilPage() {
         </div>
       )}
 
-      {/* Kendi Grup / Kanalını Düzenleme Modalı */}
       {editing && isOwner(editing) && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <form
