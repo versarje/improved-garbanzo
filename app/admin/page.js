@@ -197,9 +197,8 @@ export default function AdminPage() {
   });
 
   useEffect(() => {
-    const saved =
-      localStorage.getItem("communify_admin") ||
-      localStorage.getItem("communify_user");
+    useEffect(() => {
+    const saved = localStorage.getItem("communify_admin");
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
@@ -210,6 +209,7 @@ export default function AdminPage() {
       } catch {}
     }
   }, []);
+
 
   useEffect(() => {
     if (adminUser) {
