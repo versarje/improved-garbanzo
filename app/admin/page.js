@@ -196,7 +196,7 @@ export default function AdminPage() {
     vitrinUntil: "",
   });
 
-  useEffect(() => {
+  
     useEffect(() => {
     const saved = localStorage.getItem("communify_admin");
     if (saved) {
