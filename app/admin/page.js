@@ -196,8 +196,7 @@ export default function AdminPage() {
     vitrinUntil: "",
   });
 
-  
-    useEffect(() => {
+  useEffect(() => {
     const saved = localStorage.getItem("communify_admin");
     if (saved) {
       try {
@@ -210,14 +209,13 @@ export default function AdminPage() {
     }
   }, []);
 
-
   useEffect(() => {
-    if (adminUser) {
-      loadAll();
+    if (adminUser?.idToken) {
+      loadAll(adminUser.idToken);
     }
   }, [adminUser]);
 
-    async function loadNodeList(nodeName, idToken) {
+  async function loadNodeList(nodeName, idToken) {
     try {
       const auth = idToken ? `?auth=${idToken}` : "";
       const res = await fetch(`${DB_URL}/${nodeName}.json${auth}`, {
@@ -240,7 +238,6 @@ export default function AdminPage() {
       return [];
     }
   }
-
 
   async function writeAuditLog(action, detail = "") {
     try {
@@ -283,7 +280,12 @@ export default function AdminPage() {
     }
   }
 
-  async function loadAll() {
+  async function loadAll(tokenParam = "") {
+    const activeToken = tokenParam || adminUser?.idToken || "";
+    if (!activeToken) {
+      notify("⚠ Oturum tokeni bulunamadı, tekrar giriş yap.");
+      return;
+    }
     setLoading(true);
     try {
       const [
@@ -301,17 +303,17 @@ export default function AdminPage() {
         srchList,
       ] = await Promise.all([
         fetchFirebaseCommunities(),
-        loadNodeList("trash_communities", adminUser?.idToken),
+        loadNodeList("trash_communities", activeToken),
         fetchSiteSettings(),
-        loadNodeList("users", adminUser?.idToken),
-        loadNodeList("orders", adminUser?.idToken),
-        loadNodeList("coupons", adminUser?.idToken),
-        loadNodeList("claims", adminUser?.idToken),
-        loadNodeList("audit_logs", adminUser?.idToken),
-        loadLogs(adminUser?.idToken),
-        loadNodeList("messages", adminUser?.idToken),
-        loadNodeList("reports", adminUser?.idToken),
-        loadNodeList("search_stats", adminUser?.idToken),
+        loadNodeList("users", activeToken),
+        loadNodeList("orders", activeToken),
+        loadNodeList("coupons", activeToken),
+        loadNodeList("claims", activeToken),
+        loadNodeList("audit_logs", activeToken),
+        loadLogs(activeToken),
+        loadNodeList("messages", activeToken),
+        loadNodeList("reports", activeToken),
+        loadNodeList("search_stats", activeToken),
       ]);
       setCommunities(list);
       setTrash(
@@ -378,7 +380,8 @@ export default function AdminPage() {
         setAuthLoading(false);
         return;
       }
-      const u = { email: res.email, uid: res.uid, idToken: res.idToken };
+      const token = res.idToken || res.token || res.accessToken || "";
+      const u = { email: res.email, uid: res.uid, idToken: token };
       setAdminUser(u);
       setNewAdminEmail(res.email);
       localStorage.setItem("communify_admin", JSON.stringify(u));
@@ -618,7 +621,7 @@ export default function AdminPage() {
         await saveSiteSettings(parsed.settings, adminUser?.idToken);
       }
       await writeAuditLog("JSON_RESTORE", file.name);
-      await loadAll();
+      await loadAll(adminUser?.idToken);
       notify("✓ JSON yedeği başarıyla geri yüklendi!");
     } catch (err) {
       alert("JSON okuma hatası: " + (err?.message || "Bilinmeyen hata"));
@@ -675,7 +678,7 @@ export default function AdminPage() {
         if (ok) added++;
       }
       await writeAuditLog("CSV_IMPORT", `${added} topluluk eklendi`);
-      await loadAll();
+      await loadAll(adminUser?.idToken);
       notify(`✓ CSV içe aktarıldı: ${added} topluluk eklendi.`);
     } catch (err) {
       alert("CSV aktarma hatası: " + (err?.message || "Bilinmeyen hata"));
@@ -1414,7 +1417,7 @@ export default function AdminPage() {
               CSV İçe Aktar
             </button>
             <button
-              onClick={loadAll}
+              onClick={() => loadAll(adminUser?.idToken)}
               className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs hover:bg-white/10"
             >
               Yenile
@@ -1429,7 +1432,13 @@ export default function AdminPage() {
         </div>
 
         {statusMsg && (
-          <div className="p-3 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold">
+          <div
+            className={`p-3 rounded-xl border text-xs font-bold ${
+              statusMsg.includes("⚠") || statusMsg.toLowerCase().includes("hata")
+                ? "bg-rose-500/20 border-rose-400/50 text-rose-200"
+                : "bg-emerald-500/20 border-emerald-400/40 text-emerald-200"
+            }`}
+          >
             {statusMsg}
           </div>
         )}
@@ -1899,7 +1908,7 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* SEKME: GELİR, VİTRİN SİPARİŞ & KUPON (BAŞLANGIÇ, BİTİŞ, GRUP LİNKİ EKLENDİ) */}
+        {/* SEKME: GELİR, VİTRİN SİPARİŞ & KUPON */}
         {tab === "orders" && (
           <div className="space-y-6">
             <form
@@ -2166,15 +2175,13 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* SEKME: YENİ EKLE (BAŞLANGIÇ & BİTİŞ TARİHİ İLE) */}
+        {/* SEKME: YENİ EKLE */}
         {tab === "add" && (
           <form
             onSubmit={handleAdminAdd}
             className="max-w-xl rounded-3xl p-6 bg-[#0B0F1A] border border-white/10 space-y-4"
           >
-            <h2 className="text-lg font-bold">
-              Doğrudan Yayında Topluluk Ekle
-            </h2>
+            <h2 className="text-lg font-bold">Doğrudan Yayında Topluluk Ekle</h2>
             <input
               value={newItem.name}
               onChange={(e) => setNewItem({ ...newItem, name: e.target.value })}
@@ -2346,7 +2353,7 @@ export default function AdminPage() {
           </form>
         )}
 
-        {/* SEKME: BAKIM & TARAMA (GİZLE/GÖSTER BUTONU DÜZELTİLDİ) */}
+        {/* SEKME: BAKIM & TARAMA */}
         {tab === "maintenance" && (
           <div className="space-y-6">
             <div className="rounded-3xl p-5 bg-[#0B0F1A] border border-amber-400/30 space-y-3">
@@ -2447,9 +2454,7 @@ export default function AdminPage() {
                 Mükerrer (Duplicate) Link Taraması ({duplicateGroups.length})
               </h2>
               {duplicateGroups.length === 0 ? (
-                <p className="text-xs text-slate-400">
-                  Çift kayıt bulunmadı.
-                </p>
+                <p className="text-xs text-slate-400">Çift kayıt bulunmadı.</p>
               ) : (
                 duplicateGroups.map(([link, arr]) => (
                   <div
