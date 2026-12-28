@@ -217,13 +217,18 @@ export default function AdminPage() {
     }
   }, [adminUser]);
 
-  async function loadNodeList(nodeName, idToken) {
+    async function loadNodeList(nodeName, idToken) {
     try {
       const auth = idToken ? `?auth=${idToken}` : "";
       const res = await fetch(`${DB_URL}/${nodeName}.json${auth}`, {
         cache: "no-store",
       });
-      if (!res.ok) return [];
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          notify(`⚠ Firebase izin/oturum hatası (${res.status}): ${nodeName}`);
+        }
+        return [];
+      }
       const data = await res.json();
       if (!data) return [];
       return Object.entries(data).map(([k, v]) => ({
@@ -235,6 +240,7 @@ export default function AdminPage() {
       return [];
     }
   }
+
 
   async function writeAuditLog(action, detail = "") {
     try {
